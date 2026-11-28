@@ -432,3 +432,61 @@ async def next_actions():
     from yoisho_bd import nextactions
     s = await store()
     return {"actions": await nextactions.build(s), "recent": await s.recent()}
+
+
+# ── import your own list ──
+
+@router.post("/import")
+@handled
+async def import_list(request: Request):
+    from yoisho_bd import importer, scoring
+    data = await body(request)
+    text = data.get("csv")
+    if not isinstance(text, str) or not text.strip():
+        raise ValueError("csv: send the file's text")
+    s = await store()
+    result = await importer.import_text(s, text)
+    for org_id in result.created:              # sets territory and a first score
+        await scoring.score_org(s, org_id)
+    return result.as_dict()
+
+
+# ── website suggestions ──
+
+@router.get("/websites")
+@handled
+async def get_websites():
+    from yoisho_bd import websites
+    s = await store()
+    return {"status": websites.status(), "pending": await websites.pending(s),
+            "missing": len(await websites.missing(s))}
+
+
+@router.post("/websites/find")
+@handled
+async def find_websites():
+    from yoisho_bd import websites
+    return websites.start(await store())
+
+
+@router.post("/websites/accept-matches")
+@handled
+async def accept_matching_websites():
+    from yoisho_bd import websites
+    return await websites.accept_name_matches(await store())
+
+
+@router.post("/websites/{sid}/accept")
+@handled
+async def accept_website(sid: int, request: Request):
+    from yoisho_bd import websites
+    data = await body(request)
+    return await websites.accept(await store(), sid, str(data.get("url", "")))
+
+
+@router.post("/websites/{sid}/reject")
+@handled
+async def reject_website(sid: int):
+    from yoisho_bd import websites
+    await websites.reject(await store(), sid)
+    return {"ok": True}

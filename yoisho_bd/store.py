@@ -242,19 +242,24 @@ class Store:
 
     # ── organizations ──
 
-    async def find_duplicate(self, name: str, website: str = "", *, exclude_id: str = "",
-                             db=None) -> tuple[dict, str] | None:
+    async def find_duplicate(self, name: str, website: str = "", *, country: str = "",
+                             exclude_id: str = "", db=None) -> tuple[dict, str] | None:
         domain = normalize_domain(website)
         key = name_key(name)
+        country = (country or "").strip().lower()
 
         async def _run(conn):
             if domain:
                 async with conn.execute(
                         "SELECT * FROM yo_organizations WHERE domain=? AND id!=?",
                         (domain, exclude_id)) as c:
-                    row = await c.fetchone()
-                if row:
-                    return dict(row), f"same website ({domain})"
+                    for row in await c.fetchall():
+                        row = dict(row)
+                        # One global site often serves both offices
+                        # (example.com/in-en, example.com/jp-ja).
+                        if country and row["country"] and row["country"].strip().lower() != country:
+                            continue
+                        return row, f"same website ({domain})"
             if key:
                 async with conn.execute(
                         "SELECT * FROM yo_organizations WHERE name_key=? AND id!=?",
@@ -264,6 +269,10 @@ class Store:
                         # Two different websites with the same name are two
                         # organizations (a parent and its Indian subsidiary).
                         if domain and row["domain"] and row["domain"] != domain:
+                            continue
+                        # The same name in another country is another office:
+                        # "Fictional India" and "Fictional" (Japan) are two targets.
+                        if country and row["country"] and row["country"].strip().lower() != country:
                             continue
                         return row, "same name"
             return None
@@ -282,7 +291,7 @@ class Store:
         if "priority" in fields:
             vocab.check(fields["priority"], vocab.PRIORITY, "priority")
         async with self.connect() as db:
-            hit = await self.find_duplicate(name, website, db=db)
+            hit = await self.find_duplicate(name, website, country=fields.get("country", ""), db=db)
             if hit:
                 raise DuplicateOrganization(*hit)
             record_id = await self._insert(db, "yo_organizations", {
@@ -309,7 +318,8 @@ class Store:
                 current = await self._get(db, "yo_organizations", org_id)
                 name = changes.get("name", current["name"])
                 website = changes.get("website", current["website"])
-                hit = await self.find_duplicate(name, website, exclude_id=org_id, db=db)
+                hit = await self.find_duplicate(name, website, country=changes.get("country", current["country"]),
+                                                exclude_id=org_id, db=db)
                 if hit:
                     raise DuplicateOrganization(*hit)
                 changes["name_key"] = name_key(name)

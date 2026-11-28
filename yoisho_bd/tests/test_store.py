@@ -49,7 +49,7 @@ def test_init_is_repeatable_and_leaves_user_version_alone(store):
         return uv, sv
     uv, sv = run(check())
     assert uv == 0          # Sellbird's migration counter is never touched
-    assert sv == "3"
+    assert sv == "4"
 
 
 # ── organizations ──
@@ -347,7 +347,7 @@ def test_import_relationship_list(store, tmp_path):
     result = run(import_csv(store, path))
     assert result.updated == [existing["id"]]
     assert len(result.created) == 1          # a row with a bad label is not created
-    assert len(result.errors) == 2
+    assert len(result.errors) == 1          # a blank row is skipped, not an error
     assert run(store.get_org(existing["id"]))["relationship_status"] == "EXISTING_PARTNER"
     rival = [o for o in run(store.list_orgs()) if o["name"] == "Rival Institute Example"][0]
     assert rival["competitor_class"] == "RED"
@@ -358,3 +358,44 @@ def test_contact_needs_a_source(store):
     org = run(store.create_org("Sigma Example", "sigma.example.com"))
     with pytest.raises(ValueError):
         run(store.create_contact(org["id"], "Nobody Example"))
+
+
+def test_import_target_workbook(store):
+    from yoisho_bd.importer import import_text
+    text = (
+        "account,location_scope,city,segment,origin,industry,yoisho_offer,bd_priority,competitor_flag,"
+        "india_link,known_roles,target_contact_roles,notes,verified,source\n"
+        'Fictional Motors India,India,"Bengaluru, Gurugram",India - Japanese company,Japanese subsidiary,'
+        "Auto parts,Corporate Japanese training,High,Green,In India,Interpreters,HR head,"
+        "Hiring now https://jobs.example.com/fm-1,Job post found,Workbook v1\n"
+        "Sample Staffing Example,Japan,Tokyo,Japan employer - white collar,,Engineer dispatch,Placement,Low,Yellow,"
+        ",,Talent acquisition,Staffing overlap - check,Not verified,Audit addition\n"
+        "Sample Chamber Example,India,New Delhi,Partner / influencer,,Chamber,Referrals,Medium,Green,,,,,,\n"
+        "\n"
+    )
+    r = run(import_text(store, text))
+    assert len(r.created) == 3 and r.errors == []
+    orgs = {o["name"]: o for o in run(store.list_orgs())}
+    fm = orgs["Fictional Motors India"]
+    assert fm["city"] == "Gurugram" and fm["country"] == "India"          # best territory first
+    assert fm["org_type"] == "Japanese company in India" and fm["industry"] == "Auto parts"
+    assert "Your priority: High" in fm["notes"] and "Locations: Bengaluru, Gurugram" in fm["notes"]
+    ev = run(store.list_evidence(fm["id"]))
+    assert ev[0]["label"] == "INFERENCE" and ev[0]["source_url"] == "https://jobs.example.com/fm-1"
+    assert orgs["Sample Staffing Example"]["competitor_class"] == "YELLOW"
+    assert orgs["Sample Staffing Example"]["org_type"] == "Employer"
+    assert orgs["Sample Chamber Example"]["org_type"] == "Industry association"
+    again = run(import_text(store, text))                                   # no second copies
+    assert again.created == [] and len(again.updated) == 3
+
+
+def test_same_name_other_country_is_another_office(store):
+    india = run(store.create_org("Fictional India", country="India"))
+    japan = run(store.create_org("Fictional Japan", country="Japan"))
+    assert india["id"] != japan["id"]
+    with pytest.raises(DuplicateOrganization):                       # same name, same country
+        run(store.create_org("Fictional Pvt Ltd", country="India"))
+    run(store.update_org(india["id"], {"website": "fictional.example.com/in-en"}))
+    with pytest.raises(DuplicateOrganization):                       # same website, same country
+        run(store.create_org("Fictional Group", "https://fictional.example.com", country="India"))
+    run(store.update_org(japan["id"], {"website": "fictional.example.com/jp-ja"}))   # one site, two offices

@@ -55,6 +55,7 @@ ORG_TYPES = [
     "Automotive", "University", "College", "Japanese language school (Japan)",
     "Vocational school (Japan)", "School", "Training institute", "Study abroad consultancy",
     "Recruitment agency", "Employer", "Industry association", "Government body", "Other",
+    "IT or BPO with Japanese work", "Industrial park", "Research institute",
 ]
 
 PILLAR = {"LEARN": "Learn", "STUDY": "Study", "WORK": "Work", "MULTI": "Multiple pillars",

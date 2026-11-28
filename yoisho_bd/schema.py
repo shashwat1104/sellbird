@@ -239,4 +239,18 @@ MIGRATIONS: list[str] = [
     ALTER TABLE yo_briefs ADD COLUMN finished_at TEXT;
     ALTER TABLE yo_evidence ADD COLUMN quote TEXT DEFAULT '';
     """,
+    # 4: website suggestions for organizations saved without one
+    """
+    CREATE TABLE IF NOT EXISTS yo_website_suggestions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        org_id TEXT NOT NULL REFERENCES yo_organizations(id),
+        url TEXT DEFAULT '',
+        domain TEXT DEFAULT '',
+        title TEXT DEFAULT '',
+        name_match INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'PENDING',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS yo_site_org ON yo_website_suggestions(org_id, status);
+    """,
 ]

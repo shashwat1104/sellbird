@@ -13,7 +13,7 @@
   const yo = window.yo = {};
   let V = null;                 // reference lists from /api/yoisho/vocab
   let orgId = '';               // which organization the yorg screen shows
-  const state = {orgs: {sort: 'updated', dir: 'desc'}, opps: {active: '1'}, contacts: ''};
+  const state = {orgs: {sort: 'rank', dir: 'desc'}, opps: {active: '1'}, contacts: ''};
 
   // ── screens ──
 
@@ -283,7 +283,9 @@
     const f = state.orgs;
     const qs = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString();
     const data = await call('/orgs?' + qs);
-    setActions('yorgs', '<button class="btn btn-primary btn-sm" onclick="yo.addOrg()">' + icon('plus') + 'Add organization</button>');
+    setActions('yorgs', `<button class="btn btn-ghost btn-sm" onclick="yo.importList()">Import list (CSV)</button>
+      <button class="btn btn-secondary btn-sm" onclick="yo.findSites()">Find websites</button>
+      <button class="btn btn-primary btn-sm" onclick="yo.addOrg()">${icon('plus')}Add organization</button>`);
     const sel = (name, table, text) => `<div class="form-group"><label class="form-label" for="yo-${name}">${escHtml(text)}</label>
       <select class="form-input" id="yo-${name}" onchange="yo.filter('${name}', this.value)">${options(table, f[name] || '', 'All')}</select></div>`;
     const filtered = Object.entries(f).some(([k, v]) => v && !['sort', 'dir'].includes(k));
@@ -293,7 +295,7 @@
       <td><div class="yo-tags">${classTag(o.competitor_class)}${o.relationship_status !== 'COLD_PROSPECT' ? `<span class="tag">${escHtml(lab('relationship_status', o.relationship_status))}</span>` : ''}</div></td>
       <td>${escHtml(lab('japan_connection', o.japan_connection))}</td>
       <td>${escHtml(o.next_action)}${o.next_action_date ? `<div class="yo-dim">${escHtml(day(o.next_action_date))}</div>` : ''}</td></tr>`).join('');
-    setBody('yorgs', `<div class="card yo-filters"><div class="yo-filter-row">
+    setBody('yorgs', `<div id="yo-sites"></div><div class="card yo-filters"><div class="yo-filter-row">
         <div class="form-group yo-grow"><label class="form-label" for="yo-search">Search</label><input class="form-input" id="yo-search" type="search" value="${escHtml(f.search || '')}" placeholder="Name, website, city, industry" onchange="yo.filter('search', this.value)"></div>
         ${sel('priority', 'priority', 'Priority')}${sel('competitor_class', 'competitor_class', 'Class')}
         ${sel('relationship_status', 'relationship_status', 'Relationship')}${sel('japan_connection', 'japan_connection', 'Japan')}
@@ -305,14 +307,15 @@
       </div></div>
       ${data.items.length ? `<div class="card flush"><table><thead><tr><th>Name</th><th>Location</th><th>Type</th><th>Priority</th><th>Labels</th><th>Japan</th><th>Next action</th></tr></thead><tbody>${rows}</tbody></table></div>`
         : filtered ? emptyState('&#128269;', 'No matches', 'No organization matches these filters. <a href="#" onclick="yo.clearFilters();return false">Clear filters</a>')
-        : emptyState('&#127981;', 'No organizations yet', 'Add one by hand now. Discovery searches arrive in the next build step.')}`);
+        : emptyState('&#127981;', 'No organizations yet', 'Import your list, run a search under Find, or add one by hand.')}`);
+    renderSites().catch(() => {});
   }
   yo.filter = (name, value) => {
     state.orgs[name] = value;
     if (name === 'sort') state.orgs.dir = ['name', 'city', 'next_action_date'].includes(value) ? 'asc' : 'desc';
     renderOrgs().catch(showErr);
   };
-  yo.clearFilters = () => { state.orgs = {sort: 'updated', dir: 'desc'}; renderOrgs().catch(showErr); };
+  yo.clearFilters = () => { state.orgs = {sort: 'rank', dir: 'desc'}; renderOrgs().catch(showErr); };
   yo.addOrg = () => ready().then(() => openForm('Add organization', ORG_FORM.filter(f => f[0] !== 'crm_stage'), {}, 'Add', async data => {
     const org = await call('/orgs', 'POST', data);
     toast(`${org.name} added as ${org.id}`);
@@ -634,6 +637,60 @@
         ${(c.notes || []).map(n => `<p class="yo-dim">${escHtml(n)}</p>`).join('')}</details>
     </div>`;
   }
+
+  // ── your list: import and website suggestions ──
+
+  yo.importList = () => {
+    const input = document.createElement('input');
+    input.type = 'file'; input.accept = '.csv,text/csv';
+    input.onchange = async () => {
+      const file = input.files[0];
+      if (!file) return;
+      if (file.size > 2000000) { toast('The file is over 2 MB. Split it into smaller files.', 'error'); return; }
+      toast('Importing ' + file.name + '…');
+      try {
+        const r = await call('/import', 'POST', {csv: await file.text()});
+        toast(r.summary);
+        if (r.errors.length) openForm('Rows with problems', [['errors', 'Fix these rows in the file and import it again. Rows already added are not added twice.', 'textarea', {wide: true}]],
+          {errors: r.errors.slice(0, 50).join('\n')}, 'Close', async () => {});
+        renderOrgs().catch(showErr);
+      } catch (e) { toast(e.error || 'Import failed', 'error'); }
+    };
+    input.click();
+  };
+
+  yo.findSites = async () => {
+    try { await call('/websites/find', 'POST', {}); toast('Looking for websites. About 2 seconds each.'); renderSites(); }
+    catch (e) { toast(e.error || 'Could not start', 'error'); }
+  };
+
+  async function renderSites() {
+    const box = document.getElementById('yo-sites');
+    if (!box) return;
+    const w = await call('/websites');
+    clearTimeout(yo._sitesPoll);
+    if (w.status.running) yo._sitesPoll = setTimeout(() => { if (document.getElementById('yo-sites')) renderSites(); }, 4000);
+    if (!w.status.running && !w.pending.length) {
+      box.innerHTML = w.missing ? `<div class="yo-banner">${w.missing} organizations have no website. Research reads websites, so press Find websites.</div>` : '';
+      return;
+    }
+    const matches = w.pending.filter(x => x.name_match).length;
+    box.innerHTML = `<div class="card"><div class="yo-card-head"><div><div class="card-title">Website suggestions (${w.pending.length})</div>
+        <div class="yo-dim">${w.status.running ? `<span class="yo-spin"></span> Searching: ${w.status.done} of ${w.status.total} done. ` : ''}${w.status.error ? 'Stopped: ' + escHtml(w.status.error) + ' ' : ''}Nothing changes until you accept. A name match means the domain carries the organization's name.</div></div>
+        ${matches ? `<button class="btn btn-primary btn-sm" onclick="yo.acceptMatches()">Accept all ${matches} name matches</button>` : ''}</div>
+      <ul class="yo-list">${w.pending.slice(0, 100).map(x => `<li><div><span class="yo-name">${escHtml(x.org_name)}</span> <span class="yo-dim">${escHtml(x.org_country || '')}</span>
+        ${x.name_match ? '<span class="tag good">Name match</span>' : '<span class="tag wait">Check</span>'}
+        <div class="yo-dim">${safeUrl(x.url) ? `<a href="${escHtml(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${escHtml(x.url)}</a>` : ''} · ${escHtml(x.title)}</div></div>
+        <div class="yo-hit-actions"><button class="btn btn-secondary btn-sm" onclick="yo.acceptSite(${x.id})">Accept</button><button class="btn btn-ghost btn-sm" onclick="yo.rejectSite(${x.id})">Wrong</button></div></li>`).join('')}</ul>
+      ${w.pending.length > 100 ? `<p class="yo-dim">Showing 100 of ${w.pending.length}.</p>` : ''}</div>`;
+  }
+  yo.acceptSite = async id => { try { await call(`/websites/${id}/accept`, 'POST', {}); renderOrgs().catch(showErr); } catch (e) { toast(e.error || 'Could not accept', 'error'); renderSites(); } };
+  yo.rejectSite = async id => { await call(`/websites/${id}/reject`, 'POST', {}); renderSites(); };
+  yo.acceptMatches = async () => {
+    const r = await call('/websites/accept-matches', 'POST', {});
+    toast(`${r.accepted} websites saved${r.skipped.length ? `, ${r.skipped.length} skipped as duplicates` : ''}`);
+    renderOrgs().catch(showErr);
+  };
 
   // ── find (discovery presets) ──
 
