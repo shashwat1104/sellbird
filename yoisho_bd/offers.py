@@ -39,18 +39,32 @@ RELATIONSHIP_ROLES = {
     "STRATEGIC": "Strategic relationship",
 }
 
-# The eight kinds of Japan connection evidence (brief section 8.4).
+# Kinds of Japan connection evidence (brief section 8.4), by strength.
 JAPAN_LINKS = {
+    # direct: the organization is Japanese, or part of a Japanese group
     "PARENT": "Japanese parent company",
     "SUBSIDIARY": "Japanese subsidiary",
     "OWNERSHIP": "Japanese ownership",
+    "LOCATED_IN_JAPAN": "Based in Japan",
+    # strong: real business with Japan
+    "OPERATIONS": "Japanese operations",
+    "INVESTORS": "Japanese investors",
+    "PARTNERS": "Japanese partners",
+    "PROJECTS": "India-Japan projects",
+    "CONTRACTS": "India-Japan contracts",
+    "EXPANSION": "Japanese expansion",
+    # supporting: a link, not yet a relationship
     "CLIENTS": "Japanese clients",
     "SUPPLIERS": "Japanese suppliers",
-    "PARTNERS": "Japanese partners",
-    "INVESTORS": "Japanese investors",
-    "EXPANSION": "Japanese expansion",
-    "LOCATED_IN_JAPAN": "Based in Japan",
+    "HIRING": "Japanese hiring",
+    "LANGUAGE": "Japanese language requirements",
+    "PRODUCTS": "Japan-related products",
+    "ACTIVITY": "Other Japan-related business activity",
 }
+DIRECT_LINKS = {"PARENT", "SUBSIDIARY", "OWNERSHIP", "LOCATED_IN_JAPAN"}
+STRONG_LINKS = {"OPERATIONS", "INVESTORS", "PARTNERS", "PROJECTS", "CONTRACTS", "EXPANSION"}
+
+LEVELS3 = ("LOW", "MEDIUM", "HIGH")
 
 
 def catalog_text() -> str:

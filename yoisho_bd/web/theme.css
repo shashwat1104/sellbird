@@ -227,3 +227,5 @@ details summary { cursor: pointer; padding: 4px 0; }
 @media (prefers-reduced-motion: reduce) { .yo-spin { animation: none; } }
 .yo-unknown { color: var(--fg3, var(--fg2)); font-style: italic; }
 .yo-chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
+.yo-mini { grid-template-columns: 130px 1fr; margin: 6px 0 0; font-size: var(--fs-ui); }
+.yo-mini dt, .yo-mini dd { padding: 2px 0; }

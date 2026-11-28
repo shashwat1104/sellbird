@@ -384,10 +384,11 @@
     };
     yo.oppFromBrief = i => {
       const p = d.done_brief.content.opportunities[i];
-      openForm('Add opportunity', OPP_FORM, {stage: 'IDENTIFIED', name: p.offer_label, pillar: p.pillar,
-        description: p.why, evidence: [p.quote, p.source_url].filter(Boolean).join(' '),
-        hypothesis: p.label === 'FACT' ? '' : 'From research ' + d.done_brief.id + ': not yet confirmed.'}, 'Add', async data => {
-        await call('/opportunities', 'POST', Object.assign({org_id: o.id}, data)); toast('Opportunity added'); refresh();
+      openForm('Add opportunity', OPP_FORM, {stage: 'IDENTIFIED', name: p.title || p.offer_label, pillar: p.pillar,
+        opp_type: p.offer_label, description: [p.why, p.timing && 'Timing: ' + p.timing, p.approach && 'Approach: ' + p.approach].filter(Boolean).join('\n'),
+        evidence: [p.quote && '“' + p.quote + '”', p.source_url, '(' + d.done_brief.id + ', ' + (p.label === 'FACT' ? 'verified fact' : 'inference') + ')'].filter(Boolean).join(' '),
+        hypothesis: p.hypothesis, next_action: p.next_action, notes: [p.potential && 'Potential: ' + p.potential, p.importance && 'Importance: ' + p.importance].filter(Boolean).join(', ')}, 'Add', async data => {
+        await call('/opportunities', 'POST', Object.assign({org_id: o.id, origin: 'research ' + d.done_brief.id}, data)); toast('Opportunity added'); refresh();
       });
     };
     clearTimeout(yo._briefPoll);
@@ -523,23 +524,35 @@
         (it.people || []).map(p => `<div><b>${escHtml(p.name)}</b>${p.title ? ', ' + escHtml(p.title) : ''} <a class="yo-src" href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer">source</a></div>`).join('');
       return `<dt>${escHtml(title)}</dt><dd>${claimLine(it, it.answer)}${extra}</dd>`;
     };
-    const opps = (c.opportunities || []).map((p, i) => `<li><div class="yo-claim"><span class="tag acc">${escHtml(p.pillar === 'OTHER' ? 'Strategic' : p.pillar[0] + p.pillar.slice(1).toLowerCase())}</span> <b>${escHtml(p.offer_label)}</b> ${labelTag(p)}
-      <div>${escHtml(p.why)}</div><div class="yo-dim">${srcLink(p)}</div></div><button class="btn btn-secondary btn-sm" onclick="yo.oppFromBrief(${i})">${icon('plus')}Add</button></li>`).join('');
+    const jc = c.japan_connection || {};
+    const lvl = v => v ? v[0] + v.slice(1).toLowerCase() : '';
+    const opps = (c.opportunities || []).map((p, i) => `<li><div class="yo-claim"><span class="tag acc">${escHtml(p.pillar === 'OTHER' ? 'Strategic' : lvl(p.pillar))}</span> <b>${escHtml(p.title || p.offer_label)}</b> ${labelTag(p)}
+      <div class="yo-dim">${escHtml(p.offer_label)}${p.potential ? ' · Potential: ' + escHtml(lvl(p.potential)) : ''}${p.importance ? ' · Importance: ' + escHtml(lvl(p.importance)) : ''}</div>
+      <div>${escHtml(p.why)}</div>
+      ${p.quote ? `<div class="yo-quote">“${escHtml(p.quote)}”</div>` : ''}<div class="yo-dim">${srcLink(p)}</div>
+      <dl class="yo-dl yo-mini">${[['Assumed, not shown', p.hypothesis], ['Timing', p.timing], ['Approach', p.approach], ['Next action', p.next_action]]
+        .filter(x => x[1]).map(([k, v]) => `<dt>${k}</dt><dd>${escHtml(v)}</dd>`).join('')}</dl></div>
+      <button class="btn btn-secondary btn-sm" onclick="yo.oppFromBrief(${i})">${icon('plus')}Add</button></li>`).join('');
+    const jev = (jc.evidence || []).map(x => claimLine(x, `${x.kind_label}: ${x.claim}`)).join('');
+    const japan = `<h3 class="yo-h3">Japan connection: ${escHtml(lab('japan_connection', jc.level))}</h3>
+      <p class="yo-dim">${escHtml(jc.rule || '')}${jc.confidence ? ' Confidence: ' + escHtml(jc.confidence) + '.' : ''}</p>
+      ${jc.summary ? `<p>${escHtml(jc.summary)}</p>` : ''}${jev || ''}`;
     const groups = {};
     (c.findings || []).forEach(f => (groups[f.topic] = groups[f.topic] || []).push(f));
     const findings = Object.keys(TOPIC_NAMES).filter(t => groups[t]).map(t => `<h4 class="yo-h4">${escHtml(TOPIC_NAMES[t])}</h4>${groups[t].map(f => claimLine(f, f.claim)).join('')}`).join('');
     const sugg = (d.suggestions || []).map(s => `<li><div><b>${escHtml(s.label)}:</b> ${escHtml(s.value)} <span class="tag ${s.evidence === 'FACT' ? 'good' : 'wait'}">${s.evidence === 'FACT' ? 'Verified fact' : 'Inference'}</span>
       <div class="yo-dim">Now: ${escHtml(o[s.field] || 'empty')}</div></div><button class="btn btn-secondary btn-sm" onclick="yo.applySuggestion('${escHtml(s.field)}', ${escHtml(JSON.stringify(s.value))}, '${escHtml(done.id)}')">Apply</button></li>`).join('');
-    const jc = c.japan_connection || {};
     return `<div class="card yo-brief"><div class="yo-card-head"><div><div class="card-title">Research brief</div>
         <div class="yo-dim">${escHtml(done.id)} · ${escHtml(done.depth === 'L1' ? 'Quick research' : 'Full research')} · ${escHtml(day(done.finished_at || done.created_at))} · ${escHtml(done.pages_read)} pages read · ${facts} verified facts</div></div>
         <div class="yo-actions">${buttons}</div></div>
       ${top}${r1}
       ${c.overview && c.overview.claim ? `<div class="yo-overview">${claimLine(c.overview, c.overview.claim)}</div>` : ''}
-      <div class="yo-tags yo-chiprow"><span class="tag acc">Japan connection: ${escHtml(lab('japan_connection', jc.level))}</span>
+      <div class="yo-tags yo-chiprow">
         ${['LEARN', 'STUDY', 'WORK'].map(p => c.fit && c.fit[p] ? `<span class="tag acc">${p[0] + p.slice(1).toLowerCase()} fit: ${escHtml(lab('fit', c.fit[p]))}</span>` : '').join('')}</div>
+      ${japan}
       <h3 class="yo-h3">Your nine questions</h3><dl class="yo-dl yo-qa">${QUESTIONS.map(qrow).join('')}</dl>
-      <h3 class="yo-h3">Opportunities</h3>${opps ? `<ul class="yo-list">${opps}</ul>` : '<p class="lede">No opportunity found in the sources.</p>'}
+      <h3 class="yo-h3">Opportunities</h3>${opps ? `<ul class="yo-list">${opps}</ul>` : `<div class="yo-banner">No opportunity: ${escHtml(c.no_opportunity || 'no source points to one.')}</div>`}
+      ${c.opportunities_dropped ? `<p class="yo-dim">${c.opportunities_dropped} suggested ${c.opportunities_dropped === 1 ? 'opportunity was' : 'opportunities were'} left out: no source pointed to ${c.opportunities_dropped === 1 ? 'it' : 'them'}.</p>` : ''}
       ${sugg ? `<h3 class="yo-h3">Suggested details</h3><p class="yo-dim">Different from what is saved now. Nothing changes until you press Apply.</p><ul class="yo-list">${sugg}</ul>` : ''}
       ${(c.unknowns || []).length ? `<h3 class="yo-h3">Not found</h3><ul class="yo-plain">${c.unknowns.map(u => `<li>${escHtml(u)}</li>`).join('')}</ul>` : ''}
       <details><summary class="yo-dim">All findings (${(c.findings || []).length})</summary>${findings || '<p class="lede">None.</p>'}</details>

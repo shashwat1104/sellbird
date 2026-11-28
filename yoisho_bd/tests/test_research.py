@@ -83,9 +83,14 @@ def answer():
             {"topic": "news", "claim": "Won an award", "label": "FACT", "source": "S9", "quote": "won"},
             {"topic": "bogus", "claim": "Unclear topic", "label": "MAYBE"},
         ],
-        "japan_connection": {"level": "VERIFIED", "kinds": ["PARENT", "NOPE"], "summary": "Japanese parent",
-                             "label": "FACT", "source": "S1",
-                             "quote": "subsidiary of Fictional Motors Corporation, Tokyo"},
+        "japan_evidence": [
+            {"kind": "PARENT", "claim": "Owned by a Tokyo company", "label": "FACT", "source": "S1",
+             "quote": "subsidiary of Fictional Motors Corporation, Tokyo"},
+            {"kind": "CLIENTS", "claim": "Serves Japanese automakers", "label": "FACT", "source": "S2",
+             "quote": "serve Japanese and Indian automakers"},
+            {"kind": "NOPE", "claim": "x", "label": "FACT"},
+        ],
+        "japan_summary": "Indian arm of a Japanese group",
         "fit": {"LEARN": "HIGH", "STUDY": "NONE", "WORK": "medium"},
         "r1": {"applies": False},
         "questions": {
@@ -100,8 +105,12 @@ def answer():
                             "offers": ["LEARN_BUSINESS", "MADE_UP"]},
             "best_pillar": {"answer": "Learn", "label": "INFERENCE", "value": "LEARN"},
         },
-        "opportunities": [{"offer": "LEARN_CORPORATE", "why": "Hiring Japanese speakers", "label": "INFERENCE",
-                           "source": "S3"}, {"offer": "NOT_AN_OFFER", "why": "x"}],
+        "opportunities": [{"offer": "LEARN_CORPORATE", "title": "Japanese for new engineers",
+                           "description": "Hiring Japanese speakers", "label": "INFERENCE", "source": "S3",
+                           "hypothesis": "They train in-house today", "potential": "high", "timing": "Plant opens 2027",
+                           "importance": "MEDIUM", "approach": "Write to the plant HR head", "next_action": "Find HR head"},
+                          {"offer": "WORK_SSW", "description": "Might need workers", "label": "INFERENCE"},
+                          {"offer": "NOT_AN_OFFER", "why": "x"}],
         "unknowns": ["Number of employees"],
     }
 
@@ -155,7 +164,8 @@ def test_facts_are_checked_against_the_page(store):
     assert "not on the source page" in f["Opening a third plant"]["note"]
     assert f["Won an award"]["label"] == "INFERENCE" and f["Won an award"]["source_url"] == ""
     assert f["Unclear topic"]["topic"] == "overview"
-    assert c["japan_connection"]["level"] == "VERIFIED" and c["japan_connection"]["kinds"] == ["PARENT"]
+    assert c["japan_connection"]["level"] == "VERIFIED" and c["japan_connection"]["kinds"] == ["PARENT", "CLIENTS"]
+    assert "parent" in c["japan_connection"]["rule"].lower()
     assert c["fit"] == {"LEARN": "HIGH", "STUDY": "NONE", "WORK": "MEDIUM"}
 
 
@@ -171,22 +181,37 @@ def test_offers_must_come_from_the_catalog(store):
     org = make(store)
     c = run(do(store, org["id"]))["content"]
     assert c["questions"]["opportunity"]["offers"] == ["LEARN_BUSINESS"]
-    assert [o["offer"] for o in c["opportunities"]] == ["LEARN_CORPORATE"]
     assert c["opportunities"][0]["pillar"] == "LEARN"
     assert set(c["questions"]) == set(research.QUESTIONS)
     assert c["questions"]["approach"]["label"] == "UNKNOWN"
 
 
-def test_verified_japan_link_needs_a_checked_quote(store):
+def test_japan_level_comes_from_checked_evidence(store):
     org = make(store)
     a = answer()
-    a["japan_connection"]["quote"] = "made up words that are not there"
-    a["overview"]["quote"] = "also not there at all"
-    a["org_type"]["quote"] = "nope nope nope"
-    a["location"]["quote"] = "nope nope nope"
+    a["japan_evidence"] = [{"kind": "PARENT", "claim": "Japanese parent", "label": "FACT", "source": "S1",
+                            "quote": "made up words that are not there"}]
     c = run(do(store, org["id"], brain=FakeBrain(a)))["content"]
-    assert c["japan_connection"]["level"] == "STRONG"
-    assert "Lowered" in c["japan_connection"]["note"]
+    assert c["japan_connection"]["level"] == "WEAK"          # the quote failed, so one sourced inference
+    a["japan_evidence"] = []
+    c = run(do(store, org["id"], brain=FakeBrain(a)))["content"]     # a second brief, no Japan evidence
+    assert c["japan_connection"]["level"] == "NONE_FOUND"
+    assert run(store.get_org(org["id"]))["japan_connection"] == "NONE_FOUND"
+
+
+def test_opportunities_need_a_source_or_say_none(store):
+    org = make(store)
+    c = run(do(store, org["id"]))["content"]
+    assert [o["offer"] for o in c["opportunities"]] == ["LEARN_CORPORATE"]
+    o = c["opportunities"][0]
+    assert (o["title"], o["potential"], o["importance"], o["timing"]) == \
+        ("Japanese for new engineers", "HIGH", "MEDIUM", "Plant opens 2027")
+    assert c["opportunities_dropped"] == 2 and c["no_opportunity"] == ""
+    a = answer()
+    a["opportunities"] = []
+    a["no_opportunity"] = "Nothing on the site points to Japanese training or hiring."
+    c = run(do(store, org["id"], brain=FakeBrain(a)))["content"]
+    assert c["opportunities"] == [] and c["no_opportunity"].startswith("Nothing on the site")
 
 
 def test_search_summaries_are_never_facts(store):
@@ -222,6 +247,7 @@ def test_brief_updates_org_and_records_evidence(store):
     ev = run(store.list_evidence(org["id"], brief_id=b["id"]))
     facts = [e for e in ev if e["label"] == "FACT"]
     assert facts and all(e["source_url"] and e["quote"] for e in facts)
+    assert {e["topic"] for e in ev} >= {"japan:parent", "japan:clients", "hiring"}
     hist = run(store.history(org["id"]))
     assert any(h["actor"] == "system" and h["reason"] == f"research {b['id']}" for h in hist)
     sugg = research.suggestions(o, b["content"])

@@ -303,9 +303,10 @@ Yoisho offers (opportunity keys):
 {offers.catalog_text()}
 
 Relationship roles: {", ".join(offers.RELATIONSHIP_ROLES)}
-Japan connection kinds: {", ".join(offers.JAPAN_LINKS)}
-Japan connection level: NONE_FOUND, WEAK, MODERATE, STRONG, VERIFIED (VERIFIED only for a direct
-connection a source states: Japanese parent, owner or subsidiary, or based in Japan).
+Japan connection kinds: {"; ".join(f"{k} ({v})" for k, v in offers.JAPAN_LINKS.items())}
+Japan evidence: list each link a source shows, one item per link. Do not infer a Japan link from
+the industry alone (an automotive company is not linked to Japan unless a source says so). If no
+source shows a link, return an empty list.
 Organization types: {"; ".join(vocab.ORG_TYPES)}
 Fit levels: NONE, LOW, MEDIUM, HIGH
 
@@ -326,7 +327,8 @@ Return one JSON object with exactly these keys. A "claim" object is
   "findings": [ claim objects with an extra "topic" key, one of: {topics}. Up to 25, the most
                 useful for Yoisho first. Include hiring, expansion and news only with a date when
                 the source gives one ],
-  "japan_connection": {{"level": "", "kinds": [], "summary": "", "label": "", "source": "", "quote": ""}},
+  "japan_evidence": [ claim objects with an extra "kind" key, one of the Japan connection kinds ],
+  "japan_summary": "one sentence on how the organization connects to Japan, or empty",
   "fit": {{"LEARN": "", "STUDY": "", "WORK": ""}},
   "r1": {{"applies": false, "multi_language": false, "source": "", "quote": ""}},
   "questions": {{
@@ -340,10 +342,16 @@ Return one JSON object with exactly these keys. A "claim" object is
     "approach": same,
     "next_action": same
   }},
-  "opportunities": [{{"offer": "opportunity key", "why": "", "label": "", "source": "", "quote": ""}}],
+  "opportunities": [{{"offer": "opportunity key", "title": "short title", "description": "",
+                     "label": "", "source": "", "quote": "", "hypothesis": "what is assumed, not yet shown",
+                     "potential": "LOW|MEDIUM|HIGH", "timing": "why now, or empty",
+                     "importance": "LOW|MEDIUM|HIGH", "approach": "", "next_action": ""}}],
+  "no_opportunity": "when opportunities is empty: why there is no meaningful opportunity",
   "unknowns": ["important things the sources do not say"]
 }}
 
+Do not force an opportunity. An opportunity needs a source that points to it (a FACT or a sourced
+INFERENCE). If there is none, return an empty list and say why in no_opportunity.
 Write plainly and briefly. Name people only when a source names them with their role.
 
 SOURCES
@@ -411,21 +419,21 @@ def check_brief(raw: dict, sources: list[Source]) -> dict:
         findings.append(f)
     out["findings"] = findings
 
-    jc = raw.get("japan_connection") or {}
-    jcc = check(jc, by_id, "summary")
-    level = str(jc.get("level", "")).upper()
-    level = level if level in vocab.JAPAN_CONNECTION and level != "NOT_ASSESSED" else "NONE_FOUND"
-    japan_facts = [f for f in findings if f["label"] == "FACT" and f["topic"] in ("japan_presence", "overview", "location")]
-    if jcc["label"] == "FACT":
-        japan_facts.append(jcc)
-    if level == "VERIFIED" and not japan_facts:
-        level = "STRONG"
-        jcc["note"] = (jcc.get("note") + " " if jcc.get("note") else "") + \
-            "Lowered from Verified: no checked quote shows a direct connection."
-    jcc["level"] = level
-    jcc["kinds"] = [k for k in (jc.get("kinds") or []) if k in offers.JAPAN_LINKS]
-    jcc["summary"] = str(jc.get("summary", "") or "").strip()[:400]
-    out["japan_connection"] = jcc
+    jitems = []
+    for it in (raw.get("japan_evidence") or [])[:15]:
+        if not isinstance(it, dict) or it.get("kind") not in offers.JAPAN_LINKS or not str(it.get("claim", "")).strip():
+            continue
+        ic = check(it, by_id)
+        ic["claim"] = str(ic["claim"]).strip()[:300]
+        ic["kind_label"] = offers.JAPAN_LINKS[ic["kind"]]
+        jitems.append(ic)
+    from yoisho_bd import japan
+    jc = japan.classify(jitems)
+    best = next((x for x in jitems if x["label"] == "FACT"), None) or next((x for x in jitems if x["source"]), None) or {}
+    jc.update({"evidence": jitems, "kinds": list(dict.fromkeys(x["kind"] for x in jitems if x["label"] != "UNKNOWN")),
+               "summary": str(raw.get("japan_summary", "") or "").strip()[:400],
+               "label": best.get("label", "UNKNOWN"), "source_url": best.get("source_url", "")})
+    out["japan_connection"] = jc
 
     fit = raw.get("fit") or {}
     out["fit"] = {p: (str(fit.get(p, "")).upper() if str(fit.get(p, "")).upper() in vocab.FIT else "")
@@ -464,15 +472,29 @@ def check_brief(raw: dict, sources: list[Source]) -> dict:
         qs[key] = qc
     out["questions"] = qs
 
-    opps = []
+    opps, dropped = [], 0
     for o in (raw.get("opportunities") or [])[:8]:
         if not isinstance(o, dict) or o.get("offer") not in offers.OFFERS:
+            dropped += isinstance(o, dict)
             continue
-        oc = check(o, by_id, "why")
+        oc = check(o, by_id, "description")
+        if oc["label"] == "UNKNOWN" or not oc["source"]:
+            dropped += 1          # no source points to it: not forced in
+            continue
         oc["pillar"], oc["offer_label"] = offers.OFFERS[o["offer"]]
-        oc["why"] = str(o.get("why", "") or "").strip()[:400]
+        for key, n in (("title", 120), ("description", 400), ("hypothesis", 400), ("timing", 200),
+                       ("approach", 300), ("next_action", 200)):
+            oc[key] = str(o.get(key, "") or "").strip()[:n]
+        oc["title"] = oc["title"] or oc["offer_label"]
+        oc["why"] = oc["description"] or str(o.get("why", "") or "").strip()[:400]
+        for key in ("potential", "importance"):
+            v = str(o.get(key, "") or "").upper()
+            oc[key] = v if v in offers.LEVELS3 else ""
         opps.append(oc)
     out["opportunities"] = opps
+    out["opportunities_dropped"] = dropped
+    out["no_opportunity"] = "" if opps else (str(raw.get("no_opportunity", "") or "").strip()[:400]
+                                             or "No source points to a Yoisho opportunity.")
     out["unknowns"] = [str(u).strip()[:200] for u in (raw.get("unknowns") or [])[:12] if str(u).strip()]
     return out
 
@@ -558,14 +580,15 @@ async def apply_brief(store: Store, org: dict, brief_id: str, c: dict) -> None:
     for f in c["findings"]:
         await evidence(f["topic"], f, f["claim"])
     jc = c["japan_connection"]
-    if jc.get("summary"):
-        await evidence("japan_connection", jc, jc["summary"])
+    for item in jc.get("evidence", []):
+        await evidence("japan:" + item["kind"].lower(), item, f"{item['kind_label']}: {item['claim']}")
     if c["r1"]["applies"]:
         await evidence("r1", {"label": "FACT", **c["r1"]}, "Teaches Japanese in India as a business (Rule R1)")
 
     changes = {"research_status": c["depth"], "japan_connection": jc["level"],
-               "japan_connection_evidence": "; ".join(filter(None, [jc.get("summary"), jc.get("source_url")]))[:600],
-               "japan_confidence": "high" if jc["label"] == "FACT" else ("medium" if jc["label"] == "INFERENCE" else "low")}
+               "japan_connection_evidence": " ".join(filter(None, [jc.get("rule"), jc.get("summary"),
+                                                                  jc.get("source_url")]))[:600],
+               "japan_confidence": jc["confidence"]}
     for pillar, col in (("LEARN", "learn_fit"), ("STUDY", "study_fit"), ("WORK", "work_fit")):
         if c["fit"][pillar]:
             changes[col] = c["fit"][pillar]
