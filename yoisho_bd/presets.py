@@ -22,9 +22,15 @@ INDIA_TIERS: list[list[str]] = [
 JAPAN_TIERS: list[list[str]] = [["Tokyo"], ["Osaka"], ["Nagoya"], ["Fukuoka"], ["Kyoto"]]
 
 
+CITY_ALIASES = {"delhi": "delhi ncr", "new delhi": "delhi ncr", "ncr": "delhi ncr", "gurgaon": "gurugram",
+                "greater noida": "noida", "bombay": "mumbai", "navi mumbai": "mumbai", "bangalore": "bengaluru",
+                "madras": "chennai", "secunderabad": "hyderabad", "tokyo-to": "tokyo", "osaka-shi": "osaka"}
+
+
 def tier_of(city: str) -> int | None:
     """1-based tier of a priority city, India or Japan; None elsewhere."""
     c = (city or "").strip().lower()
+    c = CITY_ALIASES.get(c, c)
     for tiers in (INDIA_TIERS, JAPAN_TIERS):
         for n, group in enumerate(tiers, start=1):
             if any(c == g.lower() for g in group):

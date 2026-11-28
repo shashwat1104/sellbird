@@ -353,7 +353,10 @@ class Store:
     ORG_SORTS = {"name": "name COLLATE NOCASE", "score": "opportunity_score",
                  "added": "created_at", "updated": "updated_at", "priority": "priority",
                  "next_action_date": "next_action_date", "city": "city COLLATE NOCASE",
-                 "territory": "territory_tier"}
+                 "territory": "territory_tier",
+                 # score, with territory breaking near-ties (TARGETING section 5)
+                 "rank": "(COALESCE(opportunity_score, -100) + CASE territory_tier WHEN 1 THEN 5 "
+                         "WHEN 2 THEN 4 WHEN 3 THEN 3 WHEN 4 THEN 2 WHEN 5 THEN 1 ELSE 0 END)"}
     ORG_FILTERS = {"country", "city", "industry", "org_type", "priority", "competitor_class",
                    "relationship_status", "japan_connection", "crm_stage", "research_status"}
 
@@ -845,6 +848,17 @@ class Store:
                                actor=SYSTEM, reason=f"score {record_id}")
             await db.commit()
             row = await self._get(db, "yo_scores", record_id)
+        row["factors"] = json.loads(row["factors"])
+        return row
+
+    async def latest_score(self, org_id: str) -> dict | None:
+        async with self.connect() as db:
+            async with db.execute("SELECT * FROM yo_scores WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 1",
+                                  (org_id,)) as c:
+                row = await c.fetchone()
+        if row is None:
+            return None
+        row = dict(row)
         row["factors"] = json.loads(row["factors"])
         return row
 

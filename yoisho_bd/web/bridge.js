@@ -281,7 +281,7 @@
         ${sel('relationship_status', 'relationship_status', 'Relationship')}${sel('japan_connection', 'japan_connection', 'Japan')}
         <div class="form-group"><label class="form-label" for="yo-org_type">Type</label><select class="form-input" id="yo-org_type" onchange="yo.filter('org_type', this.value)">${options('org_types', f.org_type || '', 'All')}</select></div>
         <div class="form-group"><label class="form-label" for="yo-sort">Sort</label><select class="form-input" id="yo-sort" onchange="yo.filter('sort', this.value)">
-          ${[['updated', 'Recently updated'], ['added', 'Recently added'], ['name', 'Name'], ['score', 'Score'], ['next_action_date', 'Next action date'], ['city', 'City']]
+          ${[['rank', 'Rank (score, then territory)'], ['updated', 'Recently updated'], ['added', 'Recently added'], ['name', 'Name'], ['score', 'Score'], ['next_action_date', 'Next action date'], ['city', 'City']]
             .map(([k, t]) => `<option value="${k}"${f.sort === k ? ' selected' : ''}>${t}</option>`).join('')}</select></div>
         <label class="yo-check"><input type="checkbox" ${f.archived ? 'checked' : ''} onchange="yo.filter('archived', this.checked ? '1' : '')"> Show archived</label>
       </div></div>
@@ -335,6 +335,7 @@
           <div class="form-group"><label class="form-label" for="yo-rel-note">Note</label><input class="form-input" id="yo-rel-note" value="${escHtml(o.relationship_note)}"></div></div>
           <div class="yo-actions"><button class="btn btn-secondary btn-sm" onclick="yo.saveRel()">Save relationship</button></div></div>
       </div>
+      ${scoreCard(d)}
       ${briefCard(d)}
       <div class="card"><div class="yo-card-head"><div class="card-title">Contacts (${activeContacts.length})</div><button class="btn btn-secondary btn-sm" onclick="yo.addContact()">${icon('plus')}Add contact</button></div>
         ${d.contacts.length ? `<ul class="yo-list">${d.contacts.map(c => `<li class="${c.archived_at ? 'yo-archived' : ''}"><div><a href="#" onclick="yo.editContact('${escHtml(c.id)}');return false" class="yo-name">${escHtml(c.name)}</a>${c.is_primary ? ' <span class="tag acc">Primary</span>' : ''}
@@ -377,6 +378,10 @@
     yo.research = async depth => {
       try { await call(`/orgs/${o.id}/research`, 'POST', {depth}); toast(depth === 'L1' ? 'Quick research started' : 'Full research started'); refresh(); }
       catch (e) { toast(e.error || 'Could not start research', 'error'); }
+    };
+    yo.rescore = async () => {
+      try { const r = await call(`/orgs/${o.id}/score`, 'POST', {}); toast(`Score ${r.total}, ${r.priority === 'MONITOR' ? 'Monitor' : r.priority}`); refresh(); }
+      catch (e) { toast(e.error || 'Could not score', 'error'); }
     };
     yo.applySuggestion = async (field, value, briefId) => {
       try { await call('/orgs/' + o.id, 'PATCH', {[field]: value, _reason: 'from research ' + briefId}); toast('Applied'); refresh(); }
@@ -472,6 +477,23 @@
   }
   yo.oppFilter = (name, value) => { state.opps[name] = value; renderOpps().catch(showErr); };
 
+  // ── score card (step 1g) ──
+
+  function scoreCard(d) {
+    const sc = d.score, o = d.org;
+    const btn = `<button class="btn btn-secondary btn-sm" onclick="yo.rescore()">Rescore</button>`;
+    const side = `<div class="yo-dim">Relationship score ${escHtml(o.relationship_score ?? 0)} of 100 · Research confidence ${escHtml(o.research_confidence || 'none yet')}${o.territory_tier ? ' · Territory tier ' + escHtml(o.territory_tier) : ''}</div>`;
+    if (!sc) return `<div class="card"><div class="yo-card-head"><div class="card-title">Score</div>${btn}</div>
+      <p class="lede">Not scored yet. Research scores an organization by itself. Every point comes from stored evidence.</p>${side}</div>`;
+    const rows = Object.values(sc.factors || {}).map(f => `<li><div class="yo-factor"><div class="yo-factor-head"><b>${escHtml(f.name)}</b><span>${escHtml(f.points)} / ${escHtml(f.max)}</span></div>
+      <div class="yo-bar"><i style="width:${Math.round(100 * f.points / f.max)}%"></i></div><div class="yo-dim">${escHtml(f.why)}</div></div></li>`).join('');
+    const prio = sc.priority === 'MONITOR' ? 'Monitor' : sc.priority;
+    return `<div class="card"><div class="yo-card-head"><div><div class="card-title">Score: ${escHtml(sc.total)} of 100 <span class="tag acc">${escHtml(prio)}</span></div>
+        <div class="yo-dim">${escHtml(day(sc.created_at))} · P1 80+, P2 60 to 79, P3 40 to 59, Monitor below 40</div></div>${btn}</div>
+      ${o.competitor_class === 'RED' ? '<div class="yo-banner bad">Red: priority stays Monitor whatever the score.</div>' : ''}
+      <ul class="yo-list yo-factors">${rows}</ul>${side}</div>`;
+  }
+
   // ── research brief card (step 1e) ──
 
   const LABEL_TAG = {FACT: ['Verified fact', 'good'], INFERENCE: ['Inference', 'wait'], UNKNOWN: ['Unknown', '']};
@@ -536,7 +558,8 @@
     const jev = (jc.evidence || []).map(x => claimLine(x, `${x.kind_label}: ${x.claim}`)).join('');
     const japan = `<h3 class="yo-h3">Japan connection: ${escHtml(lab('japan_connection', jc.level))}</h3>
       <p class="yo-dim">${escHtml(jc.rule || '')}${jc.confidence ? ' Confidence: ' + escHtml(jc.confidence) + '.' : ''}</p>
-      ${jc.summary ? `<p>${escHtml(jc.summary)}</p>` : ''}${jev || ''}`;
+      ${jc.summary ? `<p>${escHtml(jc.summary)}</p>` : ''}${jev || ''}
+      ${done.depth === 'L1' && ['NONE_FOUND', 'WEAK'].includes(jc.level) ? '<p class="yo-dim">Quick research reads only a few pages of the website. Full research also searches the web and reads news, and often finds links a website does not state.</p>' : ''}`;
     const groups = {};
     (c.findings || []).forEach(f => (groups[f.topic] = groups[f.topic] || []).push(f));
     const findings = Object.keys(TOPIC_NAMES).filter(t => groups[t]).map(t => `<h4 class="yo-h4">${escHtml(TOPIC_NAMES[t])}</h4>${groups[t].map(f => claimLine(f, f.claim)).join('')}`).join('');

@@ -19,3 +19,6 @@ def install(registry) -> None:
     registry.add_cli_command(
         "yoisho-status", commands.configure_status,
         help="Yoisho: count organizations, opportunities and tasks")
+    registry.add_cli_command(
+        "yoisho-score", commands.configure_score,
+        help="Yoisho: rescore every organization from stored evidence")

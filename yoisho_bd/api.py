@@ -138,6 +138,7 @@ async def get_org(org_id: str):
         "brief": await s.latest_brief(org_id),
         "done_brief": done,
         "briefs": await s.list_briefs(org_id),
+        "score": await s.latest_score(org_id),
         "suggestions": research.suggestions(org, done["content"]) if done else [],
         "history": (await s.history(org_id))[-30:],
     }
@@ -379,3 +380,12 @@ async def start_research(org_id: str, request: Request):
 @handled
 async def get_brief(brief_id: str):
     return await (await store()).get_brief(brief_id)
+
+
+# ── scoring (Phase 1 step 1g) ──
+
+@router.post("/orgs/{org_id}/score")
+@handled
+async def rescore(org_id: str):
+    from yoisho_bd import scoring
+    return await scoring.score_org(await store(), org_id)

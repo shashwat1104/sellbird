@@ -35,3 +35,16 @@ def configure_status(parser):
                 print(f"  {key.replace('_', ' ')}: {value}")
         asyncio.run(go())
     return _main
+
+
+def configure_score(parser):
+    """yoisho-score: rescore every organization from stored evidence."""
+    def _main(args):
+        async def go():
+            from yoisho_bd import scoring
+            store = Store.for_sellbird()
+            await store.init()
+            n = await scoring.score_all(store)
+            print(f"Scored {n} organizations.")
+        asyncio.run(go())
+    return _main

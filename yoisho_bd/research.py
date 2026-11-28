@@ -608,6 +608,8 @@ async def apply_brief(store: Store, org: dict, brief_id: str, c: dict) -> None:
     changes["sources"] = " ".join(dict.fromkeys(old + urls))[:4000]
     await store.update_org(org["id"], changes, actor=SYSTEM, reason=reason)
     await apply_r1(store, org, brief_id, c["r1"])
+    from yoisho_bd import scoring
+    await scoring.score_org(store, org["id"])
 
 
 async def apply_r1(store: Store, org: dict, brief_id: str, r1: dict) -> str:

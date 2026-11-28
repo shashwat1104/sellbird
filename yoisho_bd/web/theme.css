@@ -229,3 +229,9 @@ details summary { cursor: pointer; padding: 4px 0; }
 .yo-chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }
 .yo-mini { grid-template-columns: 130px 1fr; margin: 6px 0 0; font-size: var(--fs-ui); }
 .yo-mini dt, .yo-mini dd { padding: 2px 0; }
+
+/* ── Score ── */
+.yo-factors li { display: block; }
+.yo-factor-head { display: flex; justify-content: space-between; gap: 12px; }
+.yo-bar { height: 6px; border-radius: 99px; background: var(--line2); margin: 6px 0 4px; overflow: hidden; }
+.yo-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), #E08A4F); }
