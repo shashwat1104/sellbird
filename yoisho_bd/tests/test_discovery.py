@@ -151,7 +151,6 @@ def test_save_new_creates_bare_org_with_evidence(store):
     # the next run sees it as already in the CRM
     r2 = run(discovery.run_preset(store, "jp_companies_india", limit=1, searcher=FakeSearch(ITEMS)))
     assert by_domain(r2)["fictional-motors.example.com"]["status"] == "IN_CRM"
-    assert run(discovery.seen_before(store, "fictional-motors.example.com")) == 2
 
 
 def test_save_r1_sets_red_by_rule(store):
@@ -175,3 +174,13 @@ def test_dismiss(store):
     r = run(discovery.run_preset(store, "jp_companies_india", limit=1, searcher=FakeSearch(ITEMS)))
     res = run(discovery.dismiss_result(store, by_domain(r)["fictional-motors.example.com"]["id"]))
     assert res["decided"] == "DISMISSED"
+
+
+def test_only_web_links_are_kept(store):
+    bad = [{"url": "javascript://evil.example.com/%0aalert(1)", "title": "Evil Example"},
+           {"url": "data:text/html,hi", "title": "Data Example"},
+           {"url": "https://good.example.com/", "title": "Good Example"}]
+    r = run(discovery.run_preset(store, "jp_companies_india", limit=1, searcher=FakeSearch(bad)))
+    assert [x["url"] for x in r["results"]] == ["https://good.example.com/"]
+    assert discovery.web_url(" https://a.example.com ") == "https://a.example.com"
+    assert discovery.web_url("ftp://a.example.com") == ""

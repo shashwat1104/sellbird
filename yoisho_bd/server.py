@@ -78,12 +78,6 @@ async def home():
     return HTMLResponse(page_html(), headers=NO_CACHE)
 
 
-@pages.get("/static/engine.html")
-async def engine():
-    # Old links from step 1c: the dashboard now lives at /.
-    return HTMLResponse(page_html(), headers=NO_CACHE)
-
-
 @pages.get("/static/app.js")
 async def bridged_js():
     return Response(app_js(), media_type="text/javascript", headers=NO_CACHE)
@@ -103,7 +97,9 @@ async def logo():
     if path is None:
         return PlainTextResponse("no logo", status_code=404)
     return Response(path.read_bytes(), media_type=TYPES.get(path.suffix, "image/png"),
-                    headers={"Cache-Control": "public, max-age=3600"})
+                    headers={"Cache-Control": "public, max-age=3600",
+                             # an SVG logo can hold script: never let it run
+                             "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'"})
 
 
 @pages.get("/static/yoisho/{name}")
@@ -135,8 +131,8 @@ def configure_dashboard(parser):
         if args.url:
             print(url)
             return
-        print("\n  Yoisho BD OS running. Open this link to unlock it:\n\n    " + url + "\n")
-        print("  Keep the link private: anyone with it can use the dashboard.\n")
+        print("\n  Yoisho BD OS running. Open this link to sign in:\n\n    " + url + "\n")
+        print("  Keep the link private: it opens the dashboard for anyone who has it.\n")
         dashboard_instance.write(dash.DB_PATH.parent, host=bind, port=args.port,
                                  instance=dash.INSTANCE_ID)
         uvicorn.run(build(), host=bind, port=args.port, log_level="warning",

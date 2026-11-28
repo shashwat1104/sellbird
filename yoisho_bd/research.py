@@ -240,8 +240,10 @@ async def read_sources(org: dict, depth: str, reader, searcher=None) -> tuple[li
 
     want_search = cfg["searches"] or not domain
     if want_search and searcher is not None and used < cfg["budget"]:
-        from yoisho_bd.discovery import _snippet, classify_source
+        from yoisho_bd.discovery import _snippet, classify_source, web_url
+        from yoisho_bd.store import name_key
         name = org["name"]
+        key = name_key(name)
         queries = [f'"{name}" India', f'"{name}" Japan'][: max(cfg["searches"], 1)]
         articles = 0
         for q in queries:
@@ -252,7 +254,7 @@ async def read_sources(org: dict, depth: str, reader, searcher=None) -> tuple[li
                 break
             lines = []
             for item in items[:8]:
-                url = item.get("url") if isinstance(item.get("url"), str) else ""
+                url = web_url(item.get("url"))
                 title = str(item.get("title") or "").strip()
                 if not url:
                     continue
@@ -260,7 +262,7 @@ async def read_sources(org: dict, depth: str, reader, searcher=None) -> tuple[li
                 d = normalize_domain(url)
                 social = re.search(r"(facebook|instagram|linkedin|twitter|x|youtube|reddit|quora)\.", d)
                 if (articles < cfg["articles"] and d != domain and not social
-                        and classify_source(d, title) and name.split()[0].lower() in title.lower()):
+                        and classify_source(d, title) and key and key in name_key(title)):
                     final, html = await reader.get(url)
                     if html:
                         from sellbird.collectors.profile import _page_date
@@ -541,7 +543,7 @@ async def research(store: Store, brief_id: str, *, brain=None, max_percent: floa
         else:
             sources, notes = await read_sources(org, depth, reader, searcher)
         if not sources:
-            raise RuntimeError("No page about this organization could be read. " + " ".join(notes))
+            raise RuntimeError("No page about this organization was readable. " + " ".join(notes))
         raw = await brain.think_json(build_prompt(org, depth, sources), agent="yoisho", task=f"brief_{depth}")
         if not isinstance(raw, dict):
             why = brain.paused_reason() if callable(getattr(brain, "paused_reason", None)) else ""
@@ -605,7 +607,12 @@ async def apply_brief(store: Store, org: dict, brief_id: str, c: dict) -> None:
         changes["org_type"] = c["org_type"]["value"]
     urls = [s["url"] for s in c["sources"] if s["kind"] != "search"]
     old = [u for u in (org.get("sources") or "").split() if u]
-    changes["sources"] = " ".join(dict.fromkeys(old + urls))[:4000]
+    kept = []                                   # newest first, whole links only
+    for u in dict.fromkeys(urls + old):
+        if sum(len(k) + 1 for k in kept) + len(u) > 4000:
+            break
+        kept.append(u)
+    changes["sources"] = " ".join(kept)
     await store.update_org(org["id"], changes, actor=SYSTEM, reason=reason)
     await apply_r1(store, org, brief_id, c["r1"])
     from yoisho_bd import scoring

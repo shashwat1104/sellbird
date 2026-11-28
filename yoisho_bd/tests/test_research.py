@@ -146,7 +146,7 @@ def test_read_sources_numbers_pages():
 def test_unreachable_site_fails_cleanly(store):
     org = make(store)
     b = run(do(store, org["id"], reader=FakeReader({})))
-    assert b["status"] == "FAILED" and "could be read" in b["error"]
+    assert b["status"] == "FAILED" and "was readable" in b["error"]
     assert run(store.get_org(org["id"]))["research_status"] == "FAILED"
 
 

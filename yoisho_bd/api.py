@@ -59,6 +59,7 @@ async def body(request: Request) -> dict:
         raise ValueError("send a JSON object") from e
     if not isinstance(data, dict):
         raise ValueError("send a JSON object")
+    data.pop("actor", None)        # the change log records who acted, never the request
     return data
 
 

@@ -45,7 +45,7 @@ async def from_brief(store: Store, org_id: str, index: int) -> dict:
         raise NotFound("no research brief for this organization yet")
     people = ((brief["content"].get("questions") or {}).get("decision_maker") or {}).get("people") or []
     if not 0 <= index < len(people):
-        raise NotFound("that person is not in the latest brief")
+        raise NotFound("this person is not in the latest brief")
     p = people[index]
     existing = [c for c in await store.list_contacts(org_id=org_id, include_archived=True)
                 if c["name"].strip().lower() == p["name"].strip().lower()]

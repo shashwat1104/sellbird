@@ -15,8 +15,7 @@ the name, website and the search that found it, plus one evidence row with
 the source link. City, country and type stay empty: a company found by
 searching "Pune" is not proven to be in Pune. Research fills them later.
 
-Every run and every hit is kept, so earlier research is never lost and a
-domain seen before is recognised.
+Every run and every hit is kept, so earlier research is never lost.
 """
 
 from __future__ import annotations
@@ -97,6 +96,13 @@ class TinyFishSearch:
         return [i for i in (items or []) if isinstance(i, dict)]
 
 
+def web_url(value) -> str:
+    """The link if it is http or https, else ''. Search results are untrusted:
+    a javascript: or data: link must never be stored or shown."""
+    value = value.strip() if isinstance(value, str) else ""
+    return value if re.match(r"https?://[^\s/]", value, re.I) else ""
+
+
 def _snippet(item: dict) -> str:
     for key in ("snippet", "description", "content", "summary", "text"):
         value = item.get(key)
@@ -169,7 +175,7 @@ async def run_preset(store: Store, preset_key: str, *, cities: list[str] | None 
                 break
             searches += 1
             for rank, item in enumerate(items, start=1):
-                url = item.get("url") if isinstance(item.get("url"), str) else ""
+                url = web_url(item.get("url"))
                 domain = normalize_domain(url)
                 if not domain or domain in seen:
                     continue
@@ -304,12 +310,3 @@ async def dismiss_result(store: Store, result_id: str) -> dict:
     await _result(store, result_id)
     await _mark(store, result_id, "DISMISSED")
     return await _result(store, result_id)
-
-
-async def seen_before(store: Store, domain: str) -> int:
-    """How many earlier hits had this domain."""
-    async with store.connect() as db:
-        async with db.execute("SELECT COUNT(*) FROM yo_discovery_results WHERE domain=?",
-                              (normalize_domain(domain),)) as c:
-            (n,) = await c.fetchone()
-    return n

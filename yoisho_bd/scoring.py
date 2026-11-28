@@ -46,7 +46,6 @@ FIT_POINTS = {"HIGH": 15, "MEDIUM": 10, "LOW": 5}
 RELATIONSHIP_POINTS = {"COLD_PROSPECT": 0, "SUPPRESSED": 0, "PREVIOUSLY_CONTACTED": 25,
                        "ACTIVE_RELATIONSHIP": 50, "EXISTING_OPPORTUNITY": 60,
                        "EXISTING_PARTNER": 80, "EXISTING_CLIENT": 90}
-TIER_BONUS = {1: 5, 2: 4, 3: 3, 4: 2, 5: 1}
 
 
 def priority_for(total: int, competitor_class: str = "GREEN") -> str:

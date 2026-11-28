@@ -26,6 +26,7 @@ from zoneinfo import ZoneInfo
 import aiosqlite
 
 from yoisho_bd import vocab
+from yoisho_bd.presets import TIER_BONUS
 from yoisho_bd.schema import MIGRATIONS
 
 TZ = ZoneInfo("Asia/Kolkata")
@@ -324,7 +325,7 @@ class Store:
         if not (reason or "").strip():
             raise ValueError("competitor_class: a change needs a reason")
         if value == "RED" and not (actor == FOUNDER or actor.startswith("rule:")):
-            raise PermissionError("Only the founder or a founder's rule can mark an organization RED")
+            raise PermissionError("Only the founder or a founder's rule marks an organization RED")
         async with self.connect() as db:
             record = await self._update(
                 db, "yo_organizations", org_id,
@@ -355,8 +356,8 @@ class Store:
                  "next_action_date": "next_action_date", "city": "city COLLATE NOCASE",
                  "territory": "territory_tier",
                  # score, with territory breaking near-ties (TARGETING section 5)
-                 "rank": "(COALESCE(opportunity_score, -100) + CASE territory_tier WHEN 1 THEN 5 "
-                         "WHEN 2 THEN 4 WHEN 3 THEN 3 WHEN 4 THEN 2 WHEN 5 THEN 1 ELSE 0 END)"}
+                 "rank": "(COALESCE(opportunity_score, -100) + CASE territory_tier "
+                         + " ".join(f"WHEN {t} THEN {b}" for t, b in TIER_BONUS.items()) + " ELSE 0 END)"}
     ORG_FILTERS = {"country", "city", "industry", "org_type", "priority", "competitor_class",
                    "relationship_status", "japan_connection", "crm_stage", "research_status"}
 

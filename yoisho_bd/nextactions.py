@@ -22,12 +22,11 @@ from __future__ import annotations
 
 from datetime import date
 
-from yoisho_bd.presets import tier_of
+from yoisho_bd.presets import TIER_BONUS, tier_of
 from yoisho_bd.store import Store, today
 
 URGENCY = {"task": 90, "follow-up": 80, "research": 60, "deepen": 50, "contact": 55,
            "email": 45, "meet": 40, "qualify": 35}
-TIER_BONUS = {1: 5, 2: 4, 3: 3, 4: 2, 5: 1}
 PRIORITY_WORD = {"P1": "High", "P2": "High", "P3": "Medium", "MONITOR": "Low", "": "Medium"}
 
 

@@ -1,6 +1,6 @@
 // ── Yoisho BD OS inside Sellbird's dashboard ──
 //
-// Served inside /static/app.js, just before Sellbird starts its first screen,
+// Served inside /static/app.js, right before Sellbird starts its first screen,
 // so deep links (#yorgs, #yorg/ORG-000001) open directly. Adds one dock place,
 // "Pipeline", with three views (Organizations, Opportunities, Tasks), an
 // organization page, and a "Your BD" block at the top of Today. Everything
@@ -109,6 +109,9 @@
     if (body) body.innerHTML = emptyState('&#9888;', 'Could not load this page', msg);
   }
 
+  // Only http and https links are ever made clickable: a javascript: link from a
+  // search result would otherwise run inside the signed-in dashboard.
+  const safeUrl = u => /^https?:\/\//i.test(String(u || '').trim()) ? String(u).trim() : '';
   const lab = (table, code) => (V && V[table] && V[table][code]) || code || '';
   function options(table, selected, blank) {
     let entries = Array.isArray(V[table]) ? V[table].map(v => [v, v]) : Object.entries(V[table]);
@@ -325,7 +328,7 @@
     if (head) head.textContent = o.name;
     const lede = document.querySelector('#yorg .section-head p');
     if (lede) lede.innerHTML = `<span class="yo-tags"><span class="tag">${escHtml(o.id)}</span>
-      ${o.website ? `<a class="tag" href="${escHtml(/^https?:/i.test(o.website) ? o.website : 'https://' + o.website)}" target="_blank" rel="noopener noreferrer">${escHtml(o.domain || o.website)}</a>` : ''}
+      ${o.website ? `<a class="tag" href="${escHtml(safeUrl(/^[a-z][a-z0-9+.-]*:/i.test(o.website) ? o.website : 'https://' + o.website))}" target="_blank" rel="noopener noreferrer">${escHtml(o.domain || o.website)}</a>` : ''}
       ${o.priority ? `<span class="tag acc">${escHtml(o.priority)}</span>` : ''}${classTag(o.competitor_class)}
       <span class="tag">${escHtml(lab('relationship_status', o.relationship_status))}</span>${o.archived_at ? '<span class="tag bad">Archived</span>' : ''}</span>`;
     document.title = o.name + ' · Yoisho BD OS';
@@ -358,7 +361,7 @@
         <div id="yo-hunter"></div>
         ${d.contacts.length ? `<ul class="yo-list">${d.contacts.map(c => `<li class="${c.archived_at ? 'yo-archived' : ''}"><div><a href="#" onclick="yo.editContact('${escHtml(c.id)}');return false" class="yo-name">${escHtml(c.name)}</a>${c.is_primary ? ' <span class="tag acc">Primary</span>' : ''}
           <div class="yo-dim">${escHtml([c.job_title, c.department].filter(Boolean).join(', '))}${c.email ? ` · ${escHtml(c.email)} <span class="tag ${c.verification_status === 'VERIFIED' ? 'good' : c.verification_status === 'INVALID' ? 'bad' : 'wait'}">${escHtml(lab('verification', c.verification_status))}</span> from ${escHtml(c.email_source)}` : ''}</div>
-          <div class="yo-dim">Found: ${/^https?:/i.test(c.source || '') ? `<a href="${escHtml(c.source)}" target="_blank" rel="noopener noreferrer">${escHtml(c.source)}</a>` : escHtml(c.source || 'no source recorded')}</div></div>
+          <div class="yo-dim">Found: ${safeUrl(c.source) ? `<a href="${escHtml(safeUrl(c.source))}" target="_blank" rel="noopener noreferrer">${escHtml(c.source)}</a>` : escHtml(c.source || 'no source recorded')}</div></div>
           ${c.archived_at ? '<span class="yo-dim">Archived</span>' : !c.email && o.domain ? `<button class="btn btn-secondary btn-sm" onclick="yo.findEmail('${escHtml(c.id)}')">Find email</button>` : ''}</li>`).join('')}</ul>`
           : '<p class="lede">No contacts yet. Add someone a research brief names, find people through Hunter, or add someone you know. Up to 2 primary contacts. Every contact needs a source.</p>'}</div>
       <div class="card"><div class="yo-card-head"><div class="card-title">Opportunities</div><button class="btn btn-secondary btn-sm" onclick="yo.addOpp()">${icon('plus')}Add opportunity</button></div>
@@ -373,7 +376,7 @@
           : '<p class="lede">Nothing recorded yet. Record calls, meetings, introductions and notes here.</p>'}</div>
       <div class="card"><div class="card-title">Research evidence</div>
         ${d.evidence.length ? `<ul class="yo-list">${d.evidence.map(e => `<li><div><span class="tag ${e.label === 'FACT' ? 'good' : e.label === 'INFERENCE' ? 'wait' : ''}">${escHtml(lab('evidence_label', e.label))}</span> ${escHtml(e.claim)}
-          ${e.source_url ? `<div class="yo-dim"><a href="${escHtml(e.source_url)}" target="_blank" rel="noopener noreferrer">${escHtml(e.source_title || e.source_url)}</a>${e.source_date ? ` · ${escHtml(e.source_date)}` : ''}</div>` : ''}</div></li>`).join('')}</ul>`
+          ${safeUrl(e.source_url) ? `<div class="yo-dim"><a href="${escHtml(safeUrl(e.source_url))}" target="_blank" rel="noopener noreferrer">${escHtml(e.source_title || e.source_url)}</a>${e.source_date ? ` · ${escHtml(e.source_date)}` : ''}</div>` : ''}</div></li>`).join('')}</ul>`
           : '<p class="lede">No evidence yet. Run a research brief above. Every finding lands here with its source.</p>'}</div>
       <div class="card"><div class="card-title">Change log</div>
         ${d.history.length ? `<ul class="yo-list yo-small">${d.history.slice().reverse().map(h => `<li><div><b>${escHtml(h.field)}</b>: ${escHtml(h.old_value ?? '')} → ${escHtml(h.new_value ?? '')}${h.reason ? ` <span class="yo-dim">(${escHtml(h.reason)})</span>` : ''}</div><span class="yo-dim">${escHtml(h.actor)}, ${escHtml(day(h.at))}</span></li>`).join('')}</ul>` : '<p class="lede">No changes yet.</p>'}</div>`);
@@ -548,8 +551,8 @@
     return `<span class="tag ${tone}"${item.note ? ` title="${escHtml(item.note)}"` : ''}>${t}</span>`;
   }
   function srcLink(item) {
-    if (!item.source_url) return item.source_title ? `<span class="yo-dim">${escHtml(item.source_title)}</span>` : '';
-    return `<a class="yo-src" href="${escHtml(item.source_url)}" target="_blank" rel="noopener noreferrer">${escHtml(item.source_title || item.source_url)}</a>${item.source_date ? ` <span class="yo-dim">${escHtml(item.source_date)}</span>` : ''}`;
+    if (!safeUrl(item.source_url)) return item.source_title ? `<span class="yo-dim">${escHtml(item.source_title)}</span>` : '';
+    return `<a class="yo-src" href="${escHtml(safeUrl(item.source_url))}" target="_blank" rel="noopener noreferrer">${escHtml(item.source_title || item.source_url)}</a>${item.source_date ? ` <span class="yo-dim">${escHtml(item.source_date)}</span>` : ''}`;
   }
   function claimLine(item, text) {
     if (item.label === 'UNKNOWN' || !item.label) {
@@ -573,7 +576,7 @@
     const buttons = running ? '' : `<button class="btn btn-secondary btn-sm" onclick="yo.research('L1')">Quick research (L1)</button>
       <button class="btn btn-primary btn-sm" onclick="yo.research('L2')">Full research (L2)</button>`;
     let top = '';
-    if (running) top = `<div class="yo-banner wait"><span class="yo-spin"></span> Researching (${escHtml(b.depth)}). Reading the website${b.depth === 'L2' ? ', searching the web' : ''} and asking Claude. ${b.depth === 'L1' ? 'About 1 to 2 minutes.' : 'About 3 to 5 minutes.'} You can leave this page.</div>`;
+    if (running) top = `<div class="yo-banner wait"><span class="yo-spin"></span> Researching (${escHtml(b.depth)}). Reading the website${b.depth === 'L2' ? ', searching the web' : ''} and asking Claude. ${b.depth === 'L1' ? 'About 1 to 2 minutes.' : 'About 3 to 5 minutes.'} Leave this page if you want: research carries on.</div>`;
     else if (b && b.status === 'FAILED') top = `<div class="yo-banner bad">The last research run failed: ${escHtml(b.error || 'unknown reason')}</div>`;
     if (!done) return `<div class="card yo-brief"><div class="yo-card-head"><div class="card-title">Research brief</div><div class="yo-actions">${buttons}</div></div>${top}
       ${running ? '' : '<p class="lede">No brief yet. Quick research reads the website. Full research also searches the web and reads news. Every claim shows its source, and a claim is a verified fact only when its quoted words are on that page.</p>'}</div>`;
@@ -589,7 +592,7 @@
       const it = q[k] || {label: 'UNKNOWN', answer: 'Unknown'};
       let extra = '';
       if (k === 'decision_maker') extra = (it.role ? `<div><b>Role:</b> ${escHtml(it.role)}</div>` : '') +
-        (it.people || []).map((p, i) => `<div class="yo-person"><span><b>${escHtml(p.name)}</b>${p.title ? ', ' + escHtml(p.title) : ''} <a class="yo-src" href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer">source</a></span>
+        (it.people || []).map((p, i) => `<div class="yo-person"><span><b>${escHtml(p.name)}</b>${p.title ? ', ' + escHtml(p.title) : ''} ${safeUrl(p.source_url) ? `<a class="yo-src" href="${escHtml(safeUrl(p.source_url))}" target="_blank" rel="noopener noreferrer">source</a>` : ''}</span>
           ${(d.contacts || []).some(c => c.name.trim().toLowerCase() === p.name.trim().toLowerCase()) ? '<span class="tag good">In contacts</span>' : `<button class="btn btn-secondary btn-sm" onclick="yo.contactFromBrief(${i})">${icon('plus')}Add as contact</button>`}</div>`).join('');
       return `<dt>${escHtml(title)}</dt><dd>${claimLine(it, it.answer)}${extra}</dd>`;
     };
@@ -627,7 +630,7 @@
       ${(c.unknowns || []).length ? `<h3 class="yo-h3">Not found</h3><ul class="yo-plain">${c.unknowns.map(u => `<li>${escHtml(u)}</li>`).join('')}</ul>` : ''}
       <details><summary class="yo-dim">All findings (${(c.findings || []).length})</summary>${findings || '<p class="lede">None.</p>'}</details>
       <details><summary class="yo-dim">Sources read (${(c.sources || []).length})</summary><ul class="yo-plain">${(c.sources || []).map(s =>
-        `<li>${escHtml(s.id)} · ${s.kind === 'search' ? escHtml(s.title) : `<a href="${escHtml(s.url)}" target="_blank" rel="noopener noreferrer">${escHtml(s.title || s.url)}</a>`} <span class="yo-dim">${escHtml(s.kind)}${s.date ? ', ' + escHtml(s.date) : ''}</span></li>`).join('')}</ul>
+        `<li>${escHtml(s.id)} · ${s.kind === 'search' || !safeUrl(s.url) ? escHtml(s.title) : `<a href="${escHtml(safeUrl(s.url))}" target="_blank" rel="noopener noreferrer">${escHtml(s.title || s.url)}</a>`} <span class="yo-dim">${escHtml(s.kind)}${s.date ? ', ' + escHtml(s.date) : ''}</span></li>`).join('')}</ul>
         ${(c.notes || []).map(n => `<p class="yo-dim">${escHtml(n)}</p>`).join('')}</details>
     </div>`;
   }
@@ -689,7 +692,7 @@
         : (x.org_id ? `<button class="btn btn-ghost btn-sm" onclick="yo.openOrg('${escHtml(x.org_id)}')">Open</button>` : '');
       return `<li class="${x.decided === 'DISMISSED' ? 'yo-archived' : ''}"><div class="yo-hit">
         <div><span class="yo-name">${escHtml(x.name)}</span> <span class="tag ${tone}">${escHtml(lbl)}</span> ${done}</div>
-        <div class="yo-dim"><a href="${escHtml(x.url)}" target="_blank" rel="noopener noreferrer">${escHtml(x.domain)}</a>${x.title && x.title !== x.name ? ' · ' + escHtml(x.title) : ''}</div>
+        <div class="yo-dim">${safeUrl(x.url) ? `<a href="${escHtml(safeUrl(x.url))}" target="_blank" rel="noopener noreferrer">${escHtml(x.domain)}</a>` : escHtml(x.domain)}${x.title && x.title !== x.name ? ' · ' + escHtml(x.title) : ''}</div>
         ${x.snippet ? `<div class="yo-snippet">${escHtml(x.snippet)}</div>` : ''}
         ${x.status_note ? `<div class="yo-dim">${escHtml(x.status_note)}</div>` : ''}
         <div class="yo-dim">Found by: ${escHtml(x.phrase)}</div></div>

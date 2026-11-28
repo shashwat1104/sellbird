@@ -22,6 +22,9 @@ INDIA_TIERS: list[list[str]] = [
 JAPAN_TIERS: list[list[str]] = [["Tokyo"], ["Osaka"], ["Nagoya"], ["Fukuoka"], ["Kyoto"]]
 
 
+# Territory breaks near-ties (TARGETING section 5): points added when ranking.
+TIER_BONUS = {1: 5, 2: 4, 3: 3, 4: 2, 5: 1}
+
 CITY_ALIASES = {"delhi": "delhi ncr", "new delhi": "delhi ncr", "ncr": "delhi ncr", "gurgaon": "gurugram",
                 "greater noida": "noida", "bombay": "mumbai", "navi mumbai": "mumbai", "bangalore": "bengaluru",
                 "madras": "chennai", "secunderabad": "hyderabad", "tokyo-to": "tokyo", "osaka-shi": "osaka"}

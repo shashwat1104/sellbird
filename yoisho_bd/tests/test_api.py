@@ -119,7 +119,6 @@ def test_pages_and_theme(client, tmp_path, monkeypatch):
     assert "Yoisho BD OS" in js and "· Sellbird'" not in js
     css = client.get("/static/app.css").text
     assert "Yoisho theme" in css and "--accent: #B9531D" in css and "backdrop-filter" in css
-    assert client.get("/static/engine.html").text == home.text   # old link still opens
     assert client.get("/static/yoisho/bridge.js").status_code == 200
     assert client.get("/static/yoisho/..%2Fserver.py").status_code == 404
     assert client.get("/static/yoisho/missing.js").status_code == 404
@@ -206,3 +205,16 @@ def test_research_endpoints(client, monkeypatch):
         assert d["done_brief"]["id"] == brief_id and d["briefs"][0]["status"] == "DONE"
         assert any(s["field"] == "industry" for s in d["suggestions"])
         assert any(e["label"] == "FACT" for e in d["evidence"])
+
+
+def test_request_cannot_choose_the_actor(client):
+    org = client.post("/api/yoisho/orgs", json={"name": "Actor Example", "actor": "rule:R1"}).json()
+    hist = client.get(f"/api/yoisho/orgs/{org['id']}").json()["history"]
+    assert hist and all(h["actor"] == "founder" for h in hist)
+
+
+def test_logo_cannot_run_script(client, tmp_path, monkeypatch):
+    (tmp_path / "logo.svg").write_text("<svg xmlns='http://www.w3.org/2000/svg'/>")
+    monkeypatch.setattr(server, "PRIVATE_BRAND", tmp_path)
+    r = client.get("/static/yoisho-logo")
+    assert r.status_code == 200 and "default-src 'none'" in r.headers["content-security-policy"]
