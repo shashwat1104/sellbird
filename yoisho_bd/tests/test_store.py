@@ -178,11 +178,11 @@ def test_cold_outreach_rules(store):
 
 def test_contacts_link_and_primary_cap(store):
     org = run(store.create_org("Pi Example"))
-    run(store.create_contact(org["id"], "Asha Example", is_primary=True))
-    run(store.create_contact(org["id"], "Ben Example", is_primary=True))
+    run(store.create_contact(org["id"], "Asha Example", source="met at an example event", is_primary=True))
+    run(store.create_contact(org["id"], "Ben Example", source="met at an example event", is_primary=True))
     with pytest.raises(ValueError):
-        run(store.create_contact(org["id"], "Chie Example", is_primary=True))
-    third = run(store.create_contact(org["id"], "Chie Example"))
+        run(store.create_contact(org["id"], "Chie Example", source="met at an example event", is_primary=True))
+    third = run(store.create_contact(org["id"], "Chie Example", source="met at an example event"))
     assert third["is_primary"] == 0
     contacts = run(store.list_contacts(org_id=org["id"]))
     assert len(contacts) == 3 and contacts[0]["org_name"] == "Pi Example"
@@ -191,23 +191,23 @@ def test_contacts_link_and_primary_cap(store):
 def test_contact_email_needs_source(store):
     org = run(store.create_org("Rho Example"))
     with pytest.raises(ValueError):
-        run(store.create_contact(org["id"], "Dev Example", email="dev@rho.example.com"))
+        run(store.create_contact(org["id"], "Dev Example", source="met at an example event", email="dev@rho.example.com"))
     with pytest.raises(ValueError):
-        run(store.create_contact(org["id"], "Dev Example", email="not-an-email",
+        run(store.create_contact(org["id"], "Dev Example", source="met at an example event", email="not-an-email",
                                  email_source="manual"))
-    c = run(store.create_contact(org["id"], "Dev Example", email="dev@rho.example.com",
+    c = run(store.create_contact(org["id"], "Dev Example", source="met at an example event", email="dev@rho.example.com",
                                  email_source="company website"))
     assert c["verification_status"] == "UNVERIFIED"
 
 
 def test_contact_needs_existing_org(store):
     with pytest.raises(NotFound):
-        run(store.create_contact("ORG-999999", "Eve Example"))
+        run(store.create_contact("ORG-999999", "Eve Example", source="met at an example event"))
 
 
 def test_archive_contact(store):
     org = run(store.create_org("Sigma Example"))
-    c = run(store.create_contact(org["id"], "Fumi Example"))
+    c = run(store.create_contact(org["id"], "Fumi Example", source="met at an example event"))
     run(store.archive_contact(c["id"], reason="left company"))
     assert run(store.list_contacts(org_id=org["id"])) == []
 
@@ -282,7 +282,7 @@ def test_interaction_updates_last_contact(store):
 
 def test_search_across_records(store):
     org = run(store.create_org("Chi Robotics Example"))
-    run(store.create_contact(org["id"], "Gita Example", job_title="HR Head"))
+    run(store.create_contact(org["id"], "Gita Example", source="met at an example event", job_title="HR Head"))
     run(store.create_opportunity(org["id"], "Robotics engineers for Japan", "WORK"))
     run(store.create_task("Research Chi Robotics hiring", org_id=org["id"]))
     hits = run(store.search("robotics"))
@@ -352,3 +352,9 @@ def test_import_relationship_list(store, tmp_path):
     rival = [o for o in run(store.list_orgs()) if o["name"] == "Rival Institute Example"][0]
     assert rival["competitor_class"] == "RED"
     assert not [o for o in run(store.list_orgs()) if o["name"] == "Bad Row Example"]
+
+
+def test_contact_needs_a_source(store):
+    org = run(store.create_org("Sigma Example", "sigma.example.com"))
+    with pytest.raises(ValueError):
+        run(store.create_contact(org["id"], "Nobody Example"))

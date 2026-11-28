@@ -80,10 +80,11 @@ def test_archive_restore_through_api(client):
 def test_contacts_opps_tasks_notes_search_counts(client):
     org = client.post("/api/yoisho/orgs", json={"name": "Flow Example"}).json()
     c = client.post("/api/yoisho/contacts", json={"org_id": org["id"], "name": "Hana Example",
-                                                 "job_title": "HR Head", "is_primary": True}).json()
+                                                 "job_title": "HR Head", "is_primary": True,
+                                                 "source": "met at an example event"}).json()
     assert c["is_primary"] == 1
     no_source = client.post("/api/yoisho/contacts", json={"org_id": org["id"], "name": "X",
-                                                         "email": "x@flow.example.com"})
+                                                         "source": "example event", "email": "x@flow.example.com"})
     assert no_source.status_code == 400
     p = client.post("/api/yoisho/opportunities", json={"org_id": org["id"], "name": "Pilot batch",
                                                       "pillar": "LEARN", "probability": ""}).json()

@@ -389,3 +389,35 @@ async def get_brief(brief_id: str):
 async def rescore(org_id: str):
     from yoisho_bd import scoring
     return await scoring.score_org(await store(), org_id)
+
+
+# ── contacts (Phase 1 step 1h) ──
+
+@router.post("/orgs/{org_id}/contacts/from-brief")
+@handled
+async def contact_from_brief(org_id: str, request: Request):
+    from yoisho_bd import contacts
+    data = await body(request)
+    return await contacts.from_brief(await store(), org_id, int(data.get("index", -1)))
+
+
+@router.post("/orgs/{org_id}/hunter-people")
+@handled
+async def org_hunter_people(org_id: str):
+    from yoisho_bd import contacts
+    org = await (await store()).get_org(org_id)
+    return await contacts.hunter_people(org, state=await contacts.sellbird_state())
+
+
+@router.post("/orgs/{org_id}/contacts/from-hunter")
+@handled
+async def contact_from_hunter(org_id: str, request: Request):
+    from yoisho_bd import contacts
+    return await contacts.add_from_hunter(await store(), org_id, await body(request))
+
+
+@router.post("/contacts/{contact_id}/find-email")
+@handled
+async def contact_find_email(contact_id: str):
+    from yoisho_bd import contacts
+    return await contacts.find_email(await store(), contact_id, state=await contacts.sellbird_state())

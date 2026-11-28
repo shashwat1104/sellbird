@@ -89,7 +89,7 @@ def test_score_changes_when_evidence_changes(store):
     org = make(store)
     run(do(store, org["id"]))
     before = run(store.latest_score(org["id"]))
-    run(store.create_contact(org["id"], "Asha Example", job_title="Managing Director", email="asha@fictional-motors.example.com",
+    run(store.create_contact(org["id"], "Asha Example", source="met at an example event", job_title="Managing Director", email="asha@fictional-motors.example.com",
                              email_source="company website", verification_status="VERIFIED"))
     after = run(scoring.score_org(store, org["id"]))
     assert after["factors"]["access"]["points"] > before["factors"]["access"]["points"]

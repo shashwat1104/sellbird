@@ -428,6 +428,8 @@ class Store:
             raise ValueError("email_source: say where the email came from")
         async with self.connect() as db:
             await self._get(db, "yo_organizations", org_id)
+            if not str(fields.get("source", "")).strip():
+                raise ValueError("source: say where you found this person (a page, an event, an introduction)")
             fields["is_primary"] = int(bool(fields.get("is_primary", 0)))
             if fields["is_primary"] and await self._primary_count(db, org_id) >= vocab.MAX_PRIMARY_CONTACTS:
                 raise ValueError(f"is_primary: this organization already has "

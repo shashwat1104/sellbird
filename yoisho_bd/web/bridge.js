@@ -204,7 +204,8 @@
     ['next_action_date', 'Next action date', 'date'], ['notes', 'Notes', 'textarea'],
   ];
   const CONTACT_FORM = [
-    ['name', 'Name', 'text', {required: true}], ['job_title', 'Job title'], ['department', 'Department'],
+    ['name', 'Name', 'text', {required: true}], ['source', 'Where you found this person', 'text', {required: true, placeholder: 'Company website page, event, introduction by...'}],
+    ['job_title', 'Job title'], ['department', 'Department'],
     ['email', 'Email', 'email'], ['email_source', 'Where the email came from', 'text', {placeholder: 'Company website, business card, Hunter'}],
     ['verification_status', 'Email check', 'select:verification'], ['linkedin', 'LinkedIn URL', 'url'],
     ['country', 'Country'], ['language', 'Language'], ['relevance', 'Why this person'],
@@ -337,10 +338,15 @@
       </div>
       ${scoreCard(d)}
       ${briefCard(d)}
-      <div class="card"><div class="yo-card-head"><div class="card-title">Contacts (${activeContacts.length})</div><button class="btn btn-secondary btn-sm" onclick="yo.addContact()">${icon('plus')}Add contact</button></div>
+      <div class="card"><div class="yo-card-head"><div class="card-title">Contacts (${activeContacts.length})</div><div class="yo-actions">
+        ${o.domain ? `<button class="btn btn-ghost btn-sm" onclick="yo.hunterPeople()" title="Uses 1 of your 25 free Hunter searches this month">Find people (Hunter)</button>` : ''}
+        <button class="btn btn-secondary btn-sm" onclick="yo.addContact()">${icon('plus')}Add contact</button></div></div>
+        <div id="yo-hunter"></div>
         ${d.contacts.length ? `<ul class="yo-list">${d.contacts.map(c => `<li class="${c.archived_at ? 'yo-archived' : ''}"><div><a href="#" onclick="yo.editContact('${escHtml(c.id)}');return false" class="yo-name">${escHtml(c.name)}</a>${c.is_primary ? ' <span class="tag acc">Primary</span>' : ''}
-          <div class="yo-dim">${escHtml([c.job_title, c.department].filter(Boolean).join(', '))}${c.email ? ` · ${escHtml(c.email)} (${escHtml(lab('verification', c.verification_status))}, from ${escHtml(c.email_source)})` : ''}</div></div>${c.archived_at ? '<span class="yo-dim">Archived</span>' : ''}</li>`).join('')}</ul>`
-          : '<p class="lede">No contacts yet. Up to 2 primary contacts. Names only from a real source, never guessed.</p>'}</div>
+          <div class="yo-dim">${escHtml([c.job_title, c.department].filter(Boolean).join(', '))}${c.email ? ` · ${escHtml(c.email)} <span class="tag ${c.verification_status === 'VERIFIED' ? 'good' : c.verification_status === 'INVALID' ? 'bad' : 'wait'}">${escHtml(lab('verification', c.verification_status))}</span> from ${escHtml(c.email_source)}` : ''}</div>
+          <div class="yo-dim">Found: ${/^https?:/i.test(c.source || '') ? `<a href="${escHtml(c.source)}" target="_blank" rel="noopener noreferrer">${escHtml(c.source)}</a>` : escHtml(c.source || 'no source recorded')}</div></div>
+          ${c.archived_at ? '<span class="yo-dim">Archived</span>' : !c.email && o.domain ? `<button class="btn btn-secondary btn-sm" onclick="yo.findEmail('${escHtml(c.id)}')">Find email</button>` : ''}</li>`).join('')}</ul>`
+          : '<p class="lede">No contacts yet. Add someone a research brief names, find people through Hunter, or add someone you know. Up to 2 primary contacts. Every contact needs a source.</p>'}</div>
       <div class="card"><div class="yo-card-head"><div class="card-title">Opportunities</div><button class="btn btn-secondary btn-sm" onclick="yo.addOpp()">${icon('plus')}Add opportunity</button></div>
         ${d.opportunities.length ? `<ul class="yo-list">${d.opportunities.map(p => `<li class="${p.archived_at ? 'yo-archived' : ''}"><div><a href="#" onclick="yo.editOpp('${escHtml(p.id)}');return false" class="yo-name">${escHtml(p.name)}</a>
           <div class="yo-dim">${escHtml(lab('pillar', p.pillar))} · ${escHtml(lab('opp_stage', p.stage))}${p.next_action ? ` · Next: ${escHtml(p.next_action)}` : ''}</div></div></li>`).join('')}</ul>`
@@ -382,6 +388,32 @@
     yo.rescore = async () => {
       try { const r = await call(`/orgs/${o.id}/score`, 'POST', {}); toast(`Score ${r.total}, ${r.priority === 'MONITOR' ? 'Monitor' : r.priority}`); refresh(); }
       catch (e) { toast(e.error || 'Could not score', 'error'); }
+    };
+    yo.contactFromBrief = async i => {
+      try { const c = await call(`/orgs/${o.id}/contacts/from-brief`, 'POST', {index: i}); toast(`${c.name} added as a contact`); refresh(); }
+      catch (e) { toast(e.error || 'Could not add', 'error'); }
+    };
+    yo.findEmail = async id => {
+      toast('Looking up and checking the email…');
+      try { const r = await call(`/contacts/${id}/find-email`, 'POST', {});
+        toast(r.found ? `Found: ${r.contact.email} (${lab('verification', r.contact.verification_status)})` : 'No deliverable email found', r.found ? undefined : 'error'); refresh(); }
+      catch (e) { toast(e.error || 'Lookup failed', 'error'); }
+    };
+    yo.hunterPeople = async () => {
+      const box = document.getElementById('yo-hunter');
+      box.innerHTML = '<div class="yo-banner wait"><span class="yo-spin"></span> Asking Hunter…</div>';
+      try {
+        const r = await call(`/orgs/${o.id}/hunter-people`, 'POST', {});
+        yo._hunter = r.people;
+        box.innerHTML = r.people.length ? `<div class="yo-banner">Hunter lists ${r.listed} people at ${escHtml(r.domain)}. Decision-makers:</div><ul class="yo-list">${r.people.map((p, i) =>
+          `<li><div><b>${escHtml(p.name)}</b>, ${escHtml(p.title)}<div class="yo-dim">${escHtml(p.email || 'no email')} · ${escHtml(lab('verification', p.verification))}</div></div>
+          <button class="btn btn-secondary btn-sm" onclick="yo.addHunter(${i})">${icon('plus')}Add</button></li>`).join('')}</ul>`
+          : `<div class="yo-banner">Hunter lists ${r.listed} people at ${escHtml(r.domain)}, none in a decision-making role.</div>`;
+      } catch (e) { box.innerHTML = `<div class="yo-err">${escHtml(e.error || 'Hunter failed')}</div>`; }
+    };
+    yo.addHunter = async i => {
+      try { const c = await call(`/orgs/${o.id}/contacts/from-hunter`, 'POST', yo._hunter[i]); toast(`${c.name} added`); refresh(); }
+      catch (e) { toast(e.error || 'Could not add', 'error'); }
     };
     yo.applySuggestion = async (field, value, briefId) => {
       try { await call('/orgs/' + o.id, 'PATCH', {[field]: value, _reason: 'from research ' + briefId}); toast('Applied'); refresh(); }
@@ -543,7 +575,8 @@
       const it = q[k] || {label: 'UNKNOWN', answer: 'Unknown'};
       let extra = '';
       if (k === 'decision_maker') extra = (it.role ? `<div><b>Role:</b> ${escHtml(it.role)}</div>` : '') +
-        (it.people || []).map(p => `<div><b>${escHtml(p.name)}</b>${p.title ? ', ' + escHtml(p.title) : ''} <a class="yo-src" href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer">source</a></div>`).join('');
+        (it.people || []).map((p, i) => `<div class="yo-person"><span><b>${escHtml(p.name)}</b>${p.title ? ', ' + escHtml(p.title) : ''} <a class="yo-src" href="${escHtml(p.source_url)}" target="_blank" rel="noopener noreferrer">source</a></span>
+          ${(d.contacts || []).some(c => c.name.trim().toLowerCase() === p.name.trim().toLowerCase()) ? '<span class="tag good">In contacts</span>' : `<button class="btn btn-secondary btn-sm" onclick="yo.contactFromBrief(${i})">${icon('plus')}Add as contact</button>`}</div>`).join('');
       return `<dt>${escHtml(title)}</dt><dd>${claimLine(it, it.answer)}${extra}</dd>`;
     };
     const jc = c.japan_connection || {};
