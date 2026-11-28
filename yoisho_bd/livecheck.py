@@ -98,10 +98,52 @@ async def run(query: str = DEFAULT_QUERY) -> int:
     return failures
 
 
+async def brief_check(name: str, website: str, depth: str) -> int:
+    """Run one live research brief against a throwaway database and print
+    counts only. Your CRM is never touched."""
+    import tempfile
+
+    from yoisho_bd import research
+    from yoisho_bd.store import Store
+
+    with tempfile.TemporaryDirectory() as tmp:
+        store = Store(f"{tmp}/check.db")
+        await store.init()
+        org = await store.create_org(name, website)
+        brief = await store.create_brief(org["id"], depth)
+        b = await research.research(store, brief["id"])
+        if b["status"] != "DONE":
+            print(f"[FAIL] Brief {depth}: {b['error']}")
+            return 1
+        c = b["content"]
+        items = [c["overview"], *c["findings"], *c["questions"].values(), *c["opportunities"]]
+        labels = {k: sum(i.get("label") == k for i in items) for k in ("FACT", "INFERENCE", "UNKNOWN")}
+        facts = [i for i in items if i.get("label") == "FACT"]
+        sourced = sum(bool(i.get("source_url") and i.get("quote")) for i in facts)
+        downgraded = sum(bool(i.get("note")) for i in items)
+        kinds = {}
+        for s in c["sources"]:
+            kinds[s["kind"]] = kinds.get(s["kind"], 0) + 1
+        print(f"[PASS] Brief {depth}: {b['pages_read']} pages read {kinds}")
+        print(f"  claims: {labels['FACT']} verified facts, {labels['INFERENCE']} inferences, "
+              f"{labels['UNKNOWN']} unknown")
+        print(f"  facts with source link and quote: {sourced} of {len(facts)}")
+        print(f"  claims corrected by the checker: {downgraded}")
+        print(f"  japan connection: {c['japan_connection']['level']}, opportunities: {len(c['opportunities'])}, "
+              f"named people kept: {len(c['questions']['decision_maker'].get('people', []))}")
+        print(f"  nine questions answered: {sum(q['label'] != 'UNKNOWN' for q in c['questions'].values())} of 9")
+        return 0 if sourced == len(facts) else 1
+
+
 def configure(parser):
     parser.add_argument("--query", default=DEFAULT_QUERY, help="Search phrase for check 1")
+    parser.add_argument("--brief", nargs=2, metavar=("NAME", "WEBSITE"),
+                        help="Run one live research brief on a throwaway database")
+    parser.add_argument("--depth", default="L1", choices=["L1", "L2"])
 
     def _main(args):
+        if args.brief:
+            raise SystemExit(asyncio.run(brief_check(args.brief[0], args.brief[1], args.depth)))
         raise SystemExit(1 if asyncio.run(run(args.query)) else 0)
 
     return _main
