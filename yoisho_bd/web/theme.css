@@ -210,3 +210,20 @@ a.yo-name:hover { color: var(--accent); text-decoration: underline; }
 .yo-hit-actions { display: flex; gap: 6px; flex: none; }
 .yo-snippet { color: var(--fg2); font-size: var(--fs-ui); line-height: 1.45; margin: 2px 0; }
 details summary { cursor: pointer; padding: 4px 0; }
+
+/* ── Research brief ── */
+.yo-brief .yo-h3 { font-size: var(--fs-ui); font-weight: 650; margin: 18px 0 8px; color: var(--fg); }
+.yo-h4 { font-size: var(--fs-ui); font-weight: 600; margin: 12px 0 4px; color: var(--fg2); }
+.yo-claim { display: block; line-height: 1.5; margin: 2px 0 6px; }
+.yo-quote { color: var(--fg2); font-style: italic; border-left: 2px solid var(--accent-line); padding: 2px 0 2px 10px; margin: 4px 0; font-size: var(--fs-ui); }
+.yo-src { color: var(--accent); }
+.yo-overview { padding: 10px 14px; border-radius: 12px; background: var(--glass-strong); box-shadow: 0 0 0 1px var(--line2); margin: 6px 0 10px; }
+.yo-qa dt { padding-top: 6px; }
+.yo-plain { margin: 6px 0; padding-left: 18px; }
+.yo-plain li { margin: 3px 0; }
+.yo-spin { display: inline-block; width: 12px; height: 12px; margin-right: 6px; vertical-align: -1px; border-radius: 50%;
+  border: 2px solid currentColor; border-right-color: transparent; animation: yo-spin .8s linear infinite; }
+@keyframes yo-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .yo-spin { animation: none; } }
+.yo-unknown { color: var(--fg3, var(--fg2)); font-style: italic; }
+.yo-chiprow { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 6px; }

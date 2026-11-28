@@ -176,3 +176,32 @@ def test_discovery_endpoints(client, monkeypatch):
     assert client.post(f"/api/yoisho/discover/results/{hit['id']}/save", json={}).status_code == 400
     assert client.get("/api/yoisho/discover/runs").json()["runs"][0]["id"] == r["id"]
     assert client.get("/api/yoisho/discover/runs/RUN-999999").status_code == 404
+
+
+def test_research_endpoints(client, monkeypatch):
+    from yoisho_bd import research
+    from yoisho_bd.tests.test_research import PAGES, FakeBrain, FakeReader, answer
+
+    real = research.research
+
+    async def fake(store, brief_id, **kw):
+        return await real(store, brief_id, brain=FakeBrain(answer()), reader=FakeReader(PAGES))
+
+    monkeypatch.setattr(research, "research", fake)
+    with client:  # one event loop for the whole test, as under uvicorn
+        org = client.post("/api/yoisho/orgs", json={"name": "Fictional Motors India",
+                                                   "website": "https://fictional-motors.example.com"}).json()
+        assert client.post(f"/api/yoisho/orgs/{org['id']}/research", json={"depth": "L7"}).status_code == 400
+        r = client.post(f"/api/yoisho/orgs/{org['id']}/research", json={"depth": "L1"})
+        assert r.status_code == 200
+        brief_id = r.json()["id"]
+        for _ in range(50):
+            b = client.get(f"/api/yoisho/briefs/{brief_id}").json()
+            if b["status"] != "RUNNING":
+                break
+            import time
+            time.sleep(0.05)
+        d = client.get(f"/api/yoisho/orgs/{org['id']}").json()
+        assert d["done_brief"]["id"] == brief_id and d["briefs"][0]["status"] == "DONE"
+        assert any(s["field"] == "industry" for s in d["suggestions"])
+        assert any(e["label"] == "FACT" for e in d["evidence"])

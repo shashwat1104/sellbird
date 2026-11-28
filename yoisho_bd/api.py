@@ -121,8 +121,11 @@ async def create_org(request: Request):
 @router.get("/orgs/{org_id}")
 @handled
 async def get_org(org_id: str):
+    from yoisho_bd import research
     s = await store()
     org = await s.get_org(org_id)
+    await research.reap(s)
+    done = await s.latest_brief(org_id, done_only=True)
     allowed, why = Store.cold_outreach_allowed(org)
     return {
         "org": org,
@@ -133,6 +136,9 @@ async def get_org(org_id: str):
         "interactions": await s.list_interactions(org_id=org_id),
         "evidence": await s.list_evidence(org_id),
         "brief": await s.latest_brief(org_id),
+        "done_brief": done,
+        "briefs": await s.list_briefs(org_id),
+        "suggestions": research.suggestions(org, done["content"]) if done else [],
         "history": (await s.history(org_id))[-30:],
     }
 
@@ -357,3 +363,19 @@ async def save_result(result_id: str, request: Request):
 async def dismiss_result(result_id: str):
     from yoisho_bd import discovery
     return await discovery.dismiss_result(await store(), result_id)
+
+
+# ── research briefs (Phase 1 step 1e) ──
+
+@router.post("/orgs/{org_id}/research")
+@handled
+async def start_research(org_id: str, request: Request):
+    from yoisho_bd import research
+    data = await body(request)
+    return await research.start(await store(), org_id, str(data.get("depth", "L1")).upper())
+
+
+@router.get("/briefs/{brief_id}")
+@handled
+async def get_brief(brief_id: str):
+    return await (await store()).get_brief(brief_id)

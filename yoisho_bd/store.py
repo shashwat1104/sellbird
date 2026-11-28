@@ -740,7 +740,7 @@ class Store:
 
     async def add_evidence(self, org_id: str, topic: str, claim: str, label: str, *,
                            source_url: str = "", source_title: str = "", source_date: str = "",
-                           confidence: str = "", brief_id: str = "") -> dict:
+                           confidence: str = "", brief_id: str = "", quote: str = "") -> dict:
         vocab.check(label, vocab.EVIDENCE_LABEL, "label")
         claim = (claim or "").strip()
         if not claim:
@@ -753,7 +753,7 @@ class Store:
                 "org_id": org_id, "brief_id": brief_id, "topic": topic, "claim": claim,
                 "label": label, "source_url": source_url, "source_title": source_title,
                 "source_date": source_date, "confidence": confidence,
-                "retrieved_at": now_iso()})
+                "quote": (quote or "")[:600], "retrieved_at": now_iso()})
             await db.commit()
             return await self._get(db, "yo_evidence", record_id)
 
@@ -780,11 +780,51 @@ class Store:
         row["content"] = json.loads(row["content"])
         return row
 
-    async def latest_brief(self, org_id: str) -> dict | None:
+    async def create_brief(self, org_id: str, depth: str) -> dict:
+        async with self.connect() as db:
+            await self._get(db, "yo_organizations", org_id)
+            record_id = await self._insert(db, "yo_briefs", {
+                "org_id": org_id, "depth": depth, "content": "{}", "status": "RUNNING",
+                "created_at": now_iso()})
+            await db.commit()
+        return await self.get_brief(record_id)
+
+    async def get_brief(self, brief_id: str) -> dict:
+        async with self.connect() as db:
+            row = await self._get(db, "yo_briefs", brief_id)
+        row["content"] = json.loads(row["content"] or "{}")
+        return row
+
+    async def finish_brief(self, brief_id: str, content: dict, *, pages_read: int = 0) -> None:
+        async with self.connect() as db:
+            await db.execute("UPDATE yo_briefs SET content=?, pages_read=?, status='DONE', error='', "
+                             "finished_at=? WHERE id=?",
+                             (json.dumps(content), pages_read, now_iso(), brief_id))
+            await db.commit()
+
+    async def fail_brief(self, brief_id: str, error: str) -> None:
+        async with self.connect() as db:
+            await db.execute("UPDATE yo_briefs SET status='FAILED', error=?, finished_at=? WHERE id=?",
+                             (error, now_iso(), brief_id))
+            await db.commit()
+
+    async def running_briefs(self) -> list[dict]:
+        async with self.connect() as db:
+            async with db.execute("SELECT id, org_id FROM yo_briefs WHERE status='RUNNING'") as c:
+                return [dict(r) for r in await c.fetchall()]
+
+    async def list_briefs(self, org_id: str) -> list[dict]:
         async with self.connect() as db:
             async with db.execute(
-                    "SELECT * FROM yo_briefs WHERE org_id=? ORDER BY created_at DESC, id DESC LIMIT 1",
-                    (org_id,)) as c:
+                    "SELECT id, depth, status, error, pages_read, created_at, finished_at FROM yo_briefs "
+                    "WHERE org_id=? ORDER BY created_at DESC, id DESC", (org_id,)) as c:
+                return [dict(r) for r in await c.fetchall()]
+
+    async def latest_brief(self, org_id: str, *, done_only: bool = False) -> dict | None:
+        async with self.connect() as db:
+            async with db.execute(
+                    "SELECT * FROM yo_briefs WHERE org_id=?" + (" AND status='DONE'" if done_only else "") +
+                    " ORDER BY created_at DESC, id DESC LIMIT 1", (org_id,)) as c:
                 row = await c.fetchone()
         if row is None:
             return None

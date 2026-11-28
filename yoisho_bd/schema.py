@@ -232,4 +232,11 @@ MIGRATIONS: list[str] = [
     CREATE INDEX IF NOT EXISTS yo_disc_run ON yo_discovery_results(run_id);
     CREATE INDEX IF NOT EXISTS yo_disc_domain ON yo_discovery_results(domain);
     """,
+    # 3: research briefs run in the background; evidence keeps its quote (step 1e)
+    """
+    ALTER TABLE yo_briefs ADD COLUMN status TEXT DEFAULT 'DONE';
+    ALTER TABLE yo_briefs ADD COLUMN error TEXT DEFAULT '';
+    ALTER TABLE yo_briefs ADD COLUMN finished_at TEXT;
+    ALTER TABLE yo_evidence ADD COLUMN quote TEXT DEFAULT '';
+    """,
 ]
