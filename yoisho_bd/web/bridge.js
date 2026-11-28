@@ -382,11 +382,6 @@
       try { await call('/orgs/' + o.id, 'PATCH', {[field]: value, _reason: 'from research ' + briefId}); toast('Applied'); refresh(); }
       catch (e) { toast(e.error || 'Could not apply', 'error'); }
     };
-    yo.markR1 = async () => {
-      const r = d.done_brief.content.r1;
-      try { await call(`/orgs/${o.id}/competitor`, 'POST', {value: 'RED', reason: `Rule R1: teaches Japanese in India. "${r.quote}" (${r.source_url})`}); toast('Marked Red under Rule R1'); refresh(); }
-      catch (e) { toast(e.error || 'Could not save', 'error'); }
-    };
     yo.oppFromBrief = i => {
       const p = d.done_brief.content.opportunities[i];
       openForm('Add opportunity', OPP_FORM, {stage: 'IDENTIFIED', name: p.offer_label, pillar: p.pillar,
@@ -516,8 +511,11 @@
     const c = done.content;
     const q = c.questions || {};
     const facts = (c.findings || []).filter(f => f.label === 'FACT').length;
-    const r1 = c.r1 && c.r1.applies && o.competitor_class !== 'RED'
-      ? `<div class="yo-banner bad">Rule R1 applies: a source shows this organization teaches Japanese in India. “${escHtml(c.r1.quote)}” <button class="btn btn-secondary btn-sm" onclick="yo.markR1()">Mark Red (Rule R1)</button></div>` : '';
+    const r1 = !(c.r1 && c.r1.applies) ? ''
+      : (o.competitor_set_by || '').startsWith('rule:')
+        ? `<div class="yo-banner ${o.competitor_class === 'RED' ? 'bad' : 'wait'}">Rule R1 set this organization to ${o.competitor_class === 'RED' ? 'Red' : 'Yellow'}: a source shows it teaches Japanese in India. “${escHtml(c.r1.quote)}”</div>`
+        : o.competitor_class !== 'RED'
+          ? `<div class="yo-banner wait">Rule R1 would make this organization ${c.r1.multi_language ? 'Yellow' : 'Red'} (“${escHtml(c.r1.quote)}”), but you set its class by hand, so your choice stands.</div>` : '';
     const qrow = ([k, title]) => {
       const it = q[k] || {label: 'UNKNOWN', answer: 'Unknown'};
       let extra = '';

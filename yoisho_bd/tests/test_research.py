@@ -237,17 +237,39 @@ def test_brief_never_overwrites_founder_fields(store):
     assert {"city", "org_type"} <= fields
 
 
-def test_r1_is_flagged_never_set(store):
+def test_r1_sets_red_only_from_a_checked_quote(store):
     org = run(store.create_org("Sample Nihongo Academy", "https://sample-nihongo.example.in"))
     pages = {"https://sample-nihongo.example.in": "<title>Sample Nihongo</title><p>Japanese language classes "
              "and JLPT coaching in Delhi for working professionals and students.</p>"}
-    a = {"r1": {"applies": True, "source": "S1", "quote": "Japanese language classes and JLPT coaching in Delhi"}}
+    a = {"r1": {"applies": True, "source": "S1", "quote": "we teach japanese everywhere in india"}}
     b = run(do(store, org["id"], brain=FakeBrain(a), reader=FakeReader(pages)))
-    assert b["content"]["r1"]["applies"] is True
+    assert b["content"]["r1"]["applies"] is False and b["content"]["r1"]["claimed"] is True
     assert run(store.get_org(org["id"]))["competitor_class"] == "GREEN"
-    a["r1"]["quote"] = "we teach japanese everywhere in india"
-    b2 = run(do(store, org["id"], brain=FakeBrain(a), reader=FakeReader(pages)))
-    assert b2["content"]["r1"]["applies"] is False and b2["content"]["r1"]["claimed"] is True
+    a["r1"]["quote"] = "Japanese language classes and JLPT coaching in Delhi"
+    b = run(do(store, org["id"], brain=FakeBrain(a), reader=FakeReader(pages)))
+    o = run(store.get_org(org["id"]))
+    assert o["competitor_class"] == "RED" and o["competitor_set_by"] == "rule:R1"
+    assert b["id"] in o["competitor_reason"] and "sample-nihongo.example.in" in o["competitor_reason"]
+
+
+def test_r1_multi_language_is_yellow(store):
+    org = run(store.create_org("Sample Languages Hub", "https://sample-langs.example.in"))
+    pages = {"https://sample-langs.example.in": "<title>Langs</title><p>French, German and Japanese language "
+             "classes in Pune for students and professionals.</p>"}
+    a = {"r1": {"applies": True, "multi_language": True, "source": "S1",
+                "quote": "French, German and Japanese language classes in Pune"}}
+    run(do(store, org["id"], brain=FakeBrain(a), reader=FakeReader(pages)))
+    assert run(store.get_org(org["id"]))["competitor_class"] == "YELLOW"
+
+
+def test_r1_never_overrides_your_choice(store):
+    org = run(store.create_org("Sample Nihongo Partner", "https://sample-nihongo.example.in"))
+    run(store.set_competitor_class(org["id"], "GREEN", reason="we partner with them"))
+    pages = {"https://sample-nihongo.example.in": "<p>Japanese language classes and JLPT coaching in Delhi "
+             "for working professionals and students.</p>"}
+    a = {"r1": {"applies": True, "source": "S1", "quote": "Japanese language classes and JLPT coaching in Delhi"}}
+    run(do(store, org["id"], brain=FakeBrain(a), reader=FakeReader(pages)))
+    assert run(store.get_org(org["id"]))["competitor_class"] == "GREEN"
 
 
 def test_budget_and_bad_answers_fail_the_brief(store):

@@ -16,8 +16,9 @@ How a brief is made:
    the name is in a checked quote. Opportunities must name an offer from
    yoisho_bd.offers. Nothing Claude writes outside the pages becomes a fact.
 
-The brief never sets Red, never changes the relationship status, and never
-overwrites a field you filled. It fills empty location, industry and type
+The brief applies Rule R1 (decision D12) only from a checked quote and never
+over a class you set by hand. It never changes the relationship status and
+never overwrites a field you filled. It fills empty location, industry and type
 fields only from checked facts, and lists the rest as suggestions you apply.
 """
 
@@ -310,7 +311,9 @@ Fit levels: NONE, LOW, MEDIUM, HIGH
 
 Rule R1: any Japanese language training institute in India is a competitor. Set r1.applies true
 only when a source shows this organization teaches Japanese in India as a business (classes,
-coaching, JLPT courses). Universities, embassies and the Japan Foundation are not R1.
+coaching, JLPT courses). Set r1.multi_language true as well when it teaches several languages and
+Japanese is one of them. Universities, colleges, embassies, the Japan Foundation, Japanese
+government programs and language schools in Japan are not R1.
 
 Return one JSON object with exactly these keys. A "claim" object is
 {{"claim": "...", "label": "FACT|INFERENCE|UNKNOWN", "source": "S1", "quote": "...", "date": "YYYY-MM-DD or empty"}}.
@@ -325,7 +328,7 @@ Return one JSON object with exactly these keys. A "claim" object is
                 the source gives one ],
   "japan_connection": {{"level": "", "kinds": [], "summary": "", "label": "", "source": "", "quote": ""}},
   "fit": {{"LEARN": "", "STUDY": "", "WORK": ""}},
-  "r1": {{"applies": false, "source": "", "quote": ""}},
+  "r1": {{"applies": false, "multi_language": false, "source": "", "quote": ""}},
   "questions": {{
     "india_connection": claim with "answer" in place of "claim",
     "japan_connection": same,
@@ -432,7 +435,7 @@ def check_brief(raw: dict, sources: list[Source]) -> dict:
     r1c = check({"claim": "Japanese language training institute in India", "label": "FACT",
                  "source": r1.get("source"), "quote": r1.get("quote")}, by_id)
     out["r1"] = {"applies": bool(r1.get("applies")) and r1c["label"] == "FACT",
-                 "claimed": bool(r1.get("applies")), **{k: r1c[k] for k in ("source", "source_url", "quote", "note")}}
+                 "claimed": bool(r1.get("applies")), "multi_language": bool(r1.get("multi_language")), **{k: r1c[k] for k in ("source", "source_url", "quote", "note")}}
 
     qs = {}
     for key in QUESTIONS:
@@ -581,6 +584,28 @@ async def apply_brief(store: Store, org: dict, brief_id: str, c: dict) -> None:
     old = [u for u in (org.get("sources") or "").split() if u]
     changes["sources"] = " ".join(dict.fromkeys(old + urls))[:4000]
     await store.update_org(org["id"], changes, actor=SYSTEM, reason=reason)
+    await apply_r1(store, org, brief_id, c["r1"])
+
+
+async def apply_r1(store: Store, org: dict, brief_id: str, r1: dict) -> str:
+    """Rule R1 (decision D12): a Japanese training institute in India is Red,
+    a multi-language institute teaching Japanese is Yellow. Applied only with
+    a checked quote, and never over a class you set by hand."""
+    if not r1.get("applies"):
+        return ""
+    current = await store.get_org(org["id"])
+    set_by = current.get("competitor_set_by") or "default"
+    if set_by != "default" and not set_by.startswith("rule:"):
+        return ""
+    value = "YELLOW" if r1.get("multi_language") else "RED"
+    if current["competitor_class"] == value:
+        return ""
+    what = ("Teaches several languages including Japanese in India: review required"
+            if value == "YELLOW" else "Japanese training institute in India")
+    await store.set_competitor_class(
+        org["id"], value, actor="rule:R1",
+        reason=f"Rule R1 ({brief_id}): {what}. \"{r1.get('quote', '')}\" {r1.get('source_url', '')}".strip())
+    return value
 
 
 def suggestions(org: dict, c: dict) -> list[dict]:
