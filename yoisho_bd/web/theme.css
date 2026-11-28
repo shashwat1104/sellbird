@@ -236,3 +236,8 @@ details summary { cursor: pointer; padding: 4px 0; }
 .yo-bar { height: 6px; border-radius: 99px; background: var(--line2); margin: 6px 0 4px; overflow: hidden; }
 .yo-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, var(--accent), #E08A4F); }
 .yo-person { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 4px 0; }
+
+/* ── Next actions ── */
+.yo-next { display: flex; gap: 12px; align-items: flex-start; min-width: 0; }
+.yo-next-n { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font-weight: 650;
+  font-size: var(--fs-ui); color: #fff; background: linear-gradient(135deg, var(--accent), #E08A4F); box-shadow: 0 4px 10px -4px rgb(185 83 29 / .6); }

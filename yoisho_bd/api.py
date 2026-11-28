@@ -421,3 +421,13 @@ async def contact_from_hunter(org_id: str, request: Request):
 async def contact_find_email(contact_id: str):
     from yoisho_bd import contacts
     return await contacts.find_email(await store(), contact_id, state=await contacts.sellbird_state())
+
+
+# ── Today: next actions and recent changes (Phase 1 step 1i) ──
+
+@router.get("/next-actions")
+@handled
+async def next_actions():
+    from yoisho_bd import nextactions
+    s = await store()
+    return {"actions": await nextactions.build(s), "recent": await s.recent()}

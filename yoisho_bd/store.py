@@ -864,10 +864,27 @@ class Store:
         row["factors"] = json.loads(row["factors"])
         return row
 
+    async def recent(self, limit: int = 8) -> list[dict]:
+        """Latest changes across organizations, for the dashboard."""
+        async with self.connect() as db:
+            async with db.execute(
+                    "SELECT a.entity, a.entity_id, a.field, a.new_value, a.actor, a.at, "
+                    "(SELECT name FROM yo_organizations WHERE id=COALESCE(o.id, c.org_id, p.org_id, t.org_id, i.org_id)) "
+                    "AS org_name, COALESCE(o.id, c.org_id, p.org_id, t.org_id, i.org_id) AS org_id FROM yo_audit a "
+                    "LEFT JOIN yo_organizations o ON a.entity='yo_organizations' AND o.id=a.entity_id "
+                    "LEFT JOIN yo_contacts c ON a.entity='yo_contacts' AND c.id=a.entity_id "
+                    "LEFT JOIN yo_opportunities p ON a.entity='yo_opportunities' AND p.id=a.entity_id "
+                    "LEFT JOIN yo_tasks t ON a.entity='yo_tasks' AND t.id=a.entity_id "
+                    "LEFT JOIN yo_interactions i ON a.entity='yo_interactions' AND i.id=a.entity_id "
+                    "WHERE a.field IN ('created','research_status','priority','competitor_class','relationship_status',"
+                    "'stage','status') ORDER BY a.id DESC LIMIT ?", (limit,)) as c:
+                return [dict(r) for r in await c.fetchall()]
+
     # ── counts for the dashboard ──
 
     async def counts(self) -> dict:
         on = today().isoformat()
+        week = (today() - timedelta(days=7)).isoformat()
         queries = {
             "organizations": "SELECT COUNT(*) FROM yo_organizations WHERE archived_at IS NULL",
             "qualified": "SELECT COUNT(*) FROM yo_organizations WHERE archived_at IS NULL "
@@ -879,10 +896,15 @@ class Store:
             "tasks_due": "SELECT COUNT(*) FROM yo_tasks WHERE archived_at IS NULL AND status='OPEN' "
                          "AND due_date != '' AND due_date <= :on",
             "contacts": "SELECT COUNT(*) FROM yo_contacts WHERE archived_at IS NULL",
+            "researched": "SELECT COUNT(*) FROM yo_organizations WHERE archived_at IS NULL "
+                          "AND research_status IN ('L1','L2')",
+            "added_7_days": "SELECT COUNT(*) FROM yo_organizations WHERE archived_at IS NULL "
+                            "AND substr(created_at, 1, 10) > :week",
         }
         out = {}
         async with self.connect() as db:
             for key, sql in queries.items():
-                async with db.execute(sql, {"on": on} if ":on" in sql else ()) as c:
+                args = {k: v for k, v in (("on", on), ("week", week)) if f":{k}" in sql}
+                async with db.execute(sql, args or ()) as c:
                     (out[key],) = await c.fetchone()
         return out

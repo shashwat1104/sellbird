@@ -249,13 +249,27 @@
       const anchor = head ? head.closest('.section-head') || head : null;
       if (anchor && anchor.parentNode === host) anchor.after(block); else host.prepend(block);
     }
-    const [c, t] = await Promise.all([call('/counts'), call('/tasks')]);
-    const due = [...t.buckets.overdue, ...t.buckets.today];
-    const stat = (n, text, tab) => `<button type="button" class="yo-stat" onclick="goTab('${tab}')"><span class="yo-num">${escHtml(n)}</span><span>${escHtml(text)}</span></button>`;
+    const [c, n] = await Promise.all([call('/counts'), call('/next-actions')]);
+    const stat = (num, text, tab) => `<button type="button" class="yo-stat" onclick="goTab('${tab}')"><span class="yo-num">${escHtml(num)}</span><span>${escHtml(text)}</span></button>`;
+    const tone = {High: 'acc', Medium: 'wait', Low: ''};
+    const open = a => a.target.org ? `yo.openOrg('${escHtml(a.target.org)}')` : `goTab('${escHtml(a.target.tab || 'yorgs')}')`;
+    const acts = n.actions.map((a, i) => `<li><div class="yo-next"><span class="yo-next-n">${i + 1}</span><div>
+        <div class="yo-name">${escHtml(a.title)} <span class="tag ${tone[a.priority] || ''}">${escHtml(a.priority)}</span></div>
+        <div class="yo-dim">${escHtml(a.why)}${a.org_name && !a.title.includes(a.org_name) ? ' · ' + escHtml(a.org_name) : ''}</div>
+        <div class="yo-dim">Expected: ${escHtml(a.outcome)} · About ${escHtml(a.minutes)} min</div></div></div>
+        <button class="btn btn-secondary btn-sm" onclick="${open(a)}">Open</button></li>`).join('');
+    const ADDED = {yo_organizations: 'added', yo_contacts: 'contact added', yo_opportunities: 'opportunity added',
+      yo_tasks: 'task added', yo_interactions: 'note added'};
+    const what = r => r.field === 'created' ? (ADDED[r.entity] || 'added') + (r.entity !== 'yo_organizations' && r.entity !== 'yo_interactions' && r.new_value ? ': ' + r.new_value : '') : ({research_status: 'researched', priority: 'scored', competitor_class: 'class changed',
+      relationship_status: 'relationship changed', stage: 'stage changed', status: 'task updated'}[r.field] || r.field);
+    const recent = n.recent.map(r => `<li><div>${r.org_id ? `<a href="#" class="yo-name" onclick="yo.openOrg('${escHtml(r.org_id)}');return false">${escHtml(r.org_name || r.org_id)}</a>` : '<span class="yo-name">No organization</span>'} <span class="yo-dim">${escHtml(what(r))}${r.new_value && r.field !== 'created' ? ': ' + escHtml(lab(r.field, r.new_value) || r.new_value) : ''}</span></div>
+      <span class="yo-dim">${escHtml(day(r.at))}</span></li>`).join('');
     block.innerHTML = `<div class="yo-today-head"><h2>Your business development</h2><a href="#yorgs" onclick="goTab('yorgs');return false">Open Pipeline</a></div>
-      <div class="yo-stats">${stat(c.organizations, 'Organizations', 'yorgs')}${stat(c.qualified, 'Qualified', 'yorgs')}${stat(c.p1, 'P1', 'yorgs')}
-      ${stat(c.active_opportunities, 'Active opportunities', 'yopps')}${stat(c.tasks_due, 'Tasks due', 'ytasks')}</div>
-      ${due.length ? `<div class="card yo-due"><div class="card-title">Due today and overdue</div><ul class="yo-list">${due.slice(0, 5).map(taskLine).join('')}</ul></div>` : ''}`;
+      <div class="yo-stats">${stat(c.organizations, 'Organizations', 'yorgs')}${stat(c.researched, 'Researched', 'yorgs')}${stat(c.qualified, 'Qualified', 'yorgs')}${stat(c.p1, 'P1', 'yorgs')}
+      ${stat(c.active_opportunities, 'Active opportunities', 'yopps')}${stat(c.tasks_due, 'Tasks due', 'ytasks')}${stat(c.added_7_days, 'Added this week', 'yorgs')}</div>
+      <div class="card yo-due"><div class="card-title">Next actions</div>
+        ${acts ? `<ul class="yo-list">${acts}</ul>` : '<p class="lede">Nothing waiting. Run a search under Pipeline, then Find, to add organizations.</p>'}</div>
+      ${recent ? `<div class="card"><div class="card-title">Recent changes</div><ul class="yo-list yo-small">${recent}</ul></div>` : ''}`;
     const count = document.getElementById('nav-pipeline');
     if (count) { count.textContent = c.tasks_due || ''; count.classList.toggle('on', c.tasks_due > 0); }
   }

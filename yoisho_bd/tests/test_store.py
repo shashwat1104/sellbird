@@ -329,7 +329,7 @@ def test_counts_match_records(store):
     run(store.create_task("Due later", due_date=(today() + timedelta(days=9)).isoformat()))
     c = run(store.counts())
     assert c == {"organizations": 1, "qualified": 1, "p1": 1, "active_opportunities": 1,
-                 "tasks_due": 1, "contacts": 0}
+                 "tasks_due": 1, "contacts": 0, "researched": 0, "added_7_days": 1}
 
 
 # ── CSV import ──
