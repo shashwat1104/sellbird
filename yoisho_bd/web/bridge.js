@@ -18,6 +18,8 @@
   // ── screens ──
 
   const PAGES = {
+    yfind: {pill: 'Find', title: 'Find organizations',
+            lede: 'Run one of your 15 searches. Nothing joins your CRM until you press Save.'},
     yorgs: {pill: 'Organizations', title: 'Organizations',
             lede: 'Companies, schools, universities and partners you are working on.'},
     yopps: {pill: 'Opportunities', title: 'Opportunities',
@@ -32,6 +34,7 @@
   PARENT_NAMES.yorgs = 'Organizations';
   SCREEN_ALIASES.pipeline = 'yorgs';
   SCREEN_ALIASES.organizations = 'yorgs';
+  SCREEN_ALIASES.find = 'yfind';
 
   const inner = document.getElementById('inner');
   for (const [id, p] of Object.entries(PAGES)) {
@@ -72,7 +75,7 @@
   const sellbirdLoad = loadCurrentTab;
   loadCurrentTab = function () {
     sellbirdLoad();
-    const run = {yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts,
+    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts,
                  yorg: renderOrg, today: renderTodayBlock}[currentTab];
     if (run) ready().then(run).catch(showErr);
     if (currentTab === 'yorg' && orgId) {
@@ -448,6 +451,109 @@
         : emptyState('&#127919;', 'No opportunities here', 'Add opportunities from an organization\'s page.')}`);
   }
   yo.oppFilter = (name, value) => { state.opps[name] = value; renderOpps().catch(showErr); };
+
+  // ── find (discovery presets) ──
+
+  let presets = null;
+  let currentRun = null;
+  const GROUPS = {1: 'Priority 1: Japanese companies in India', 2: 'Priority 2: schools and universities',
+                  3: 'Priority 3: employers and recruitment', 0: 'Other'};
+  const STATUS = {
+    NEW: ['New', 'acc'], R1_LIKELY: ['Rule R1: likely competitor', 'bad'], IN_CRM: ['Already in your CRM', ''],
+    KNOWN: ['Known relationship', 'good'], SOURCE: ['Article or directory', ''],
+  };
+
+  async function renderFind() {
+    if (!presets) presets = (await call('/presets')).presets;
+    const runs = (await call('/discover/runs')).runs;
+    const chosen = state.findPreset || presets[0].key;
+    const p = presets.find(x => x.key === chosen) || presets[0];
+    const groups = [1, 2, 3, 0].map(g => {
+      const list = presets.filter(x => x.group === g);
+      return list.length ? `<optgroup label="${escHtml(GROUPS[g])}">${list.map(x =>
+        `<option value="${escHtml(x.key)}"${x.key === p.key ? ' selected' : ''}>${escHtml(x.label)}</option>`).join('')}</optgroup>` : '';
+    }).join('');
+    const cities = state.findCities && state.findPreset === p.key ? state.findCities : p.cities;
+    setActions('yfind', '');
+    setBody('yfind', `<div class="card">
+        <div class="yo-grid">
+          <div class="form-group"><label class="form-label" for="yo-preset">Search</label><select class="form-input" id="yo-preset" onchange="yo.pickPreset(this.value)">${groups}</select></div>
+          <div class="form-group"><label class="form-label" for="yo-kw">Extra words (optional)</label><input class="form-input" id="yo-kw" maxlength="120" placeholder="e.g. engineers, JLPT N3" value="${escHtml(state.findKw || '')}"></div>
+          <div class="form-group"><label class="form-label" for="yo-limit">How many searches</label><select class="form-input" id="yo-limit">
+            ${[3, 6, 10].map(n => `<option value="${n}"${(state.findLimit || 6) === n ? ' selected' : ''}>${n} searches</option>`).join('')}</select></div>
+        </div>
+        <div class="form-label">Cities, in your priority order</div>
+        <div class="yo-chips">${p.cities.map(c => `<label class="yo-chip"><input type="checkbox" value="${escHtml(c)}"${cities.includes(c) ? ' checked' : ''}> ${escHtml(c)}</label>`).join('')}</div>
+        <p class="yo-dim">Searches the cities first, then wider phrases. For example: ${p.sample.map(escHtml).join(' · ')}</p>
+        <div class="yo-actions"><button class="btn btn-primary" id="yo-run" onclick="yo.runFind()">${icon('discover')}Run search</button>
+          <span class="yo-dim">Uses TinyFish, free: about 2 seconds a search.</span></div>
+        <div id="yo-run-err"></div>
+      </div>
+      <div id="yo-run-view">${currentRun ? runView(currentRun) : ''}</div>
+      <div class="card"><div class="card-title">Earlier searches</div>
+        ${runs.length ? `<ul class="yo-list">${runs.map(r => `<li><div><a href="#" class="yo-name" onclick="yo.openRun('${escHtml(r.id)}');return false">${escHtml(r.preset_label)}</a>
+          <div class="yo-dim">${escHtml(day(r.started_at))} · ${escHtml(r.searches)} searches · ${escHtml(r.found)} results · ${escHtml(r.new_count)} new${r.status !== 'DONE' ? ' · ' + escHtml(r.status.toLowerCase()) : ''}</div></div></li>`).join('')}</ul>`
+          : '<p class="lede">No searches yet. Your first one appears here, and stays here.</p>'}</div>`);
+  }
+
+  function runView(r) {
+    const by = s => r.results.filter(x => x.status === s);
+    const line = x => {
+      const [lbl, tone] = STATUS[x.status] || [x.status, ''];
+      const done = x.decided === 'SAVED' ? `<a class="tag good" href="#" onclick="yo.openOrg('${escHtml(x.org_id)}');return false">Saved as ${escHtml(x.org_id)}</a>`
+        : x.decided === 'DISMISSED' ? '<span class="tag">Dismissed</span>' : '';
+      const act = x.decided ? '' : x.status === 'NEW'
+        ? `<button class="btn btn-primary btn-sm" onclick="yo.saveHit('${escHtml(x.id)}')">${icon('plus')}Save</button><button class="btn btn-ghost btn-sm" onclick="yo.dismissHit('${escHtml(x.id)}')">Dismiss</button>`
+        : x.status === 'R1_LIKELY'
+        ? `<button class="btn btn-secondary btn-sm" onclick="yo.saveHit('${escHtml(x.id)}')">Save as Red</button><button class="btn btn-ghost btn-sm" onclick="yo.dismissHit('${escHtml(x.id)}')">Dismiss</button>`
+        : (x.org_id ? `<button class="btn btn-ghost btn-sm" onclick="yo.openOrg('${escHtml(x.org_id)}')">Open</button>` : '');
+      return `<li class="${x.decided === 'DISMISSED' ? 'yo-archived' : ''}"><div class="yo-hit">
+        <div><span class="yo-name">${escHtml(x.name)}</span> <span class="tag ${tone}">${escHtml(lbl)}</span> ${done}</div>
+        <div class="yo-dim"><a href="${escHtml(x.url)}" target="_blank" rel="noopener noreferrer">${escHtml(x.domain)}</a>${x.title && x.title !== x.name ? ' · ' + escHtml(x.title) : ''}</div>
+        ${x.snippet ? `<div class="yo-snippet">${escHtml(x.snippet)}</div>` : ''}
+        ${x.status_note ? `<div class="yo-dim">${escHtml(x.status_note)}</div>` : ''}
+        <div class="yo-dim">Found by: ${escHtml(x.phrase)}</div></div>
+        <div class="yo-hit-actions">${act}</div></li>`;
+    };
+    const block = (title, list, open) => list.length ? `<div class="card"><div class="card-title">${escHtml(title)} <span class="yo-dim">${list.length}</span></div>
+      ${open ? `<ul class="yo-list">${list.map(line).join('')}</ul>` : `<details><summary class="yo-dim">Show</summary><ul class="yo-list">${list.map(line).join('')}</ul></details>`}</div>` : '';
+    const head = `<div class="yo-banner ${r.status === 'DONE' ? 'good' : 'wait'}">${escHtml(r.preset_label)}: ${escHtml(r.searches)} searches, ${escHtml(r.found)} results, ${escHtml(r.new_count)} new.
+      ${r.error ? ' Stopped early: ' + escHtml(r.error) : ''}</div>`;
+    const empty = !r.results.length ? emptyState('&#128269;', 'No results', 'Try other cities, fewer extra words, or another search.') : '';
+    return head + empty + block('New organizations', by('NEW'), true) + block('Likely competitors (Rule R1)', by('R1_LIKELY'), true) +
+      block('Already in your CRM', [...by('IN_CRM'), ...by('KNOWN')], false) + block('Articles, lists and directories', by('SOURCE'), false);
+  }
+
+  yo.pickPreset = key => { state.findPreset = key; state.findCities = null; renderFind().catch(showErr); };
+  yo.runFind = async () => {
+    const btn = document.getElementById('yo-run');
+    const preset = document.getElementById('yo-preset').value;
+    const cities = [...document.querySelectorAll('.yo-chip input:checked')].map(i => i.value);
+    const limit = parseInt(document.getElementById('yo-limit').value, 10);
+    const keywords = document.getElementById('yo-kw').value.trim();
+    Object.assign(state, {findPreset: preset, findCities: cities, findLimit: limit, findKw: keywords});
+    btn.disabled = true;
+    btn.textContent = `Searching… about ${Math.ceil(limit * 2.5)} seconds`;
+    document.getElementById('yo-run-err').innerHTML = '';
+    try {
+      currentRun = await call('/discover', 'POST', {preset, cities, keywords, limit});
+      toast(`${currentRun.new_count} new organizations found`);
+      renderFind().catch(showErr);
+    } catch (e) {
+      document.getElementById('yo-run-err').innerHTML = `<div class="yo-err">${escHtml(e.error || 'The search failed.')}</div>`;
+      btn.disabled = false; btn.textContent = 'Run search';
+    }
+  };
+  yo.openRun = async id => { currentRun = await call('/discover/runs/' + id); renderFind().catch(showErr); };
+  const reloadRun = async () => { if (currentRun) currentRun = await call('/discover/runs/' + currentRun.id); renderFind().catch(showErr); };
+  yo.saveHit = async id => {
+    try { const org = await call(`/discover/results/${id}/save`, 'POST', {}); toast(`${org.name} saved as ${org.id}`); reloadRun(); }
+    catch (e) { toast(e.error || 'Could not save', 'error'); reloadRun(); }
+  };
+  yo.dismissHit = async id => {
+    try { await call(`/discover/results/${id}/dismiss`, 'POST', {}); reloadRun(); }
+    catch (e) { toast(e.error || 'Could not dismiss', 'error'); }
+  };
 
   // ── tasks ──
 

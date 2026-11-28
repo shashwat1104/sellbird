@@ -195,4 +195,41 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX IF NOT EXISTS yo_audit_entity ON yo_audit(entity, entity_id);
     """,
+    # 2: discovery runs and their results (Phase 1 step 1d)
+    """
+    CREATE TABLE IF NOT EXISTS yo_discovery_runs (
+        id TEXT PRIMARY KEY,
+        preset TEXT NOT NULL,
+        cities TEXT DEFAULT '',
+        keywords TEXT DEFAULT '',
+        phrases TEXT DEFAULT '',
+        searches INTEGER DEFAULT 0,
+        found INTEGER DEFAULT 0,
+        new_count INTEGER DEFAULT 0,
+        status TEXT DEFAULT 'RUNNING',
+        error TEXT DEFAULT '',
+        started_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        finished_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS yo_discovery_results (
+        id TEXT PRIMARY KEY,
+        run_id TEXT NOT NULL REFERENCES yo_discovery_runs(id),
+        name TEXT NOT NULL,
+        title TEXT DEFAULT '',
+        snippet TEXT DEFAULT '',
+        url TEXT DEFAULT '',
+        domain TEXT DEFAULT '',
+        phrase TEXT DEFAULT '',
+        city TEXT DEFAULT '',
+        rank INTEGER,
+        status TEXT NOT NULL,
+        status_note TEXT DEFAULT '',
+        org_id TEXT DEFAULT '',
+        decided TEXT DEFAULT '',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS yo_disc_run ON yo_discovery_results(run_id);
+    CREATE INDEX IF NOT EXISTS yo_disc_domain ON yo_discovery_results(domain);
+    """,
 ]

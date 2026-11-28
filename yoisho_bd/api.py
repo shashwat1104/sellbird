@@ -305,3 +305,55 @@ async def create_interaction(request: Request):
 async def archive_interaction(interaction_id: str, request: Request):
     data = await body(request)
     return await (await store()).archive_interaction(interaction_id, reason=data.get("reason", ""))
+
+
+# ── discovery (Phase 1 step 1d) ──
+
+@router.get("/presets")
+async def get_presets():
+    from yoisho_bd import presets as p
+    return {"presets": [{"key": x.key, "label": x.label, "group": x.group, "pillar": x.pillar,
+                         "territory": x.territory, "cities": x.cities(),
+                         "sample": x.phrases(limit=3)} for x in p.ordered()]}
+
+
+@router.post("/discover")
+@handled
+async def post_discover(request: Request):
+    from yoisho_bd import discovery
+    data = await body(request)
+    cities = data.get("cities") or None
+    if cities is not None and not (isinstance(cities, list) and all(isinstance(c, str) for c in cities)):
+        raise ValueError("cities: send a list of city names")
+    return await discovery.run_preset(await store(), str(data.get("preset", "")), cities=cities,
+                                      keywords=str(data.get("keywords", ""))[:120],
+                                      limit=int(data.get("limit") or 6))
+
+
+@router.get("/discover/runs")
+@handled
+async def get_runs():
+    from yoisho_bd import discovery
+    return {"runs": await discovery.list_runs(await store())}
+
+
+@router.get("/discover/runs/{run_id}")
+@handled
+async def get_run(run_id: str):
+    from yoisho_bd import discovery
+    return await discovery.get_run(await store(), run_id)
+
+
+@router.post("/discover/results/{result_id}/save")
+@handled
+async def save_result(result_id: str, request: Request):
+    from yoisho_bd import discovery
+    data = await body(request)
+    return await discovery.save_result(await store(), result_id, name=str(data.get("name", "")))
+
+
+@router.post("/discover/results/{result_id}/dismiss")
+@handled
+async def dismiss_result(result_id: str):
+    from yoisho_bd import discovery
+    return await discovery.dismiss_result(await store(), result_id)

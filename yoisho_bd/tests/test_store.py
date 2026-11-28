@@ -49,7 +49,7 @@ def test_init_is_repeatable_and_leaves_user_version_alone(store):
         return uv, sv
     uv, sv = run(check())
     assert uv == 0          # Sellbird's migration counter is never touched
-    assert sv == "1"
+    assert sv == "2"
 
 
 # ── organizations ──

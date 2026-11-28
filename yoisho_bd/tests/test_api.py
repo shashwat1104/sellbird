@@ -154,3 +154,25 @@ def test_real_guard_refuses_data_without_token(tmp_path):
         assert evil.status_code in (401, 403)
     finally:
         api.use_store(None)
+
+
+def test_discovery_endpoints(client, monkeypatch):
+    from yoisho_bd import discovery
+
+    class Fake:
+        async def search(self, c, phrase):
+            return [{"url": "https://found.example.com", "title": "Found Example"}]
+
+    monkeypatch.setattr(discovery, "TinyFishSearch", Fake)
+    p = client.get("/api/yoisho/presets").json()["presets"]
+    assert len(p) == 15 and p[0]["cities"] and p[0]["sample"]
+    assert client.post("/api/yoisho/discover", json={"preset": "nope"}).status_code == 400
+    assert client.post("/api/yoisho/discover", json={"preset": p[0]["key"], "cities": "Pune"}).status_code == 400
+    r = client.post("/api/yoisho/discover", json={"preset": p[0]["key"], "limit": 2}).json()
+    assert r["status"] == "DONE" and r["new_count"] == 1
+    hit = r["results"][0]
+    org = client.post(f"/api/yoisho/discover/results/{hit['id']}/save", json={}).json()
+    assert org["id"].startswith("ORG-")
+    assert client.post(f"/api/yoisho/discover/results/{hit['id']}/save", json={}).status_code == 400
+    assert client.get("/api/yoisho/discover/runs").json()["runs"][0]["id"] == r["id"]
+    assert client.get("/api/yoisho/discover/runs/RUN-999999").status_code == 404

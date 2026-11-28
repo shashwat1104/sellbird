@@ -199,3 +199,14 @@ a.yo-name:hover { color: var(--accent); text-decoration: underline; }
 .yo-banner.bad { background: var(--bad-bg); color: var(--bad); }
 .yo-err { background: var(--bad-bg); color: var(--bad); padding: 10px 12px; border-radius: var(--r-md); margin-top: 8px; font-size: var(--fs-ui); }
 .yo-modal { width: min(720px, calc(100vw - 32px)); }
+
+/* ── Find (discovery) ── */
+.yo-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.yo-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px;
+  background: var(--glass-strong); box-shadow: 0 0 0 1px var(--line2); font-size: var(--fs-ui); font-weight: 520; cursor: pointer; }
+.yo-chip:has(input:checked) { background: var(--soft); box-shadow: 0 0 0 1px var(--accent-line), 0 4px 12px -6px rgb(185 83 29 / .45); color: var(--accent); }
+.yo-chip input { accent-color: var(--accent); }
+.yo-hit { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.yo-hit-actions { display: flex; gap: 6px; flex: none; }
+.yo-snippet { color: var(--fg2); font-size: var(--fs-ui); line-height: 1.45; margin: 2px 0; }
+details summary { cursor: pointer; padding: 4px 0; }

@@ -114,7 +114,8 @@ _DATE_FIELDS = {"next_action_date", "last_contact", "next_follow_up", "due_date"
 
 PREFIX = {"yo_organizations": "ORG", "yo_contacts": "CON", "yo_opportunities": "OPP",
           "yo_tasks": "TSK", "yo_interactions": "INT", "yo_briefs": "BRF",
-          "yo_evidence": "EVD", "yo_scores": "SCR"}
+          "yo_evidence": "EVD", "yo_scores": "SCR", "yo_discovery_runs": "RUN",
+          "yo_discovery_results": "RES"}
 
 
 def _clean_date(field: str, value) -> str:
