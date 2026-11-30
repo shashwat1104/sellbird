@@ -579,10 +579,10 @@
     const buttons = running ? '' : `<button class="btn btn-secondary btn-sm" onclick="yo.research('L1')">Quick research (L1)</button>
       <button class="btn btn-primary btn-sm" onclick="yo.research('L2')">Full research (L2)</button>`;
     let top = '';
-    if (running) top = `<div class="yo-banner wait"><span class="yo-spin"></span> Researching (${escHtml(b.depth)}). Reading the website${b.depth === 'L2' ? ', searching the web' : ''} and asking Claude. ${b.depth === 'L1' ? 'About 1 minute.' : 'About 1 to 2 minutes.'} Leave this page if you want: research carries on.</div>`;
+    if (running) top = `<div class="yo-banner wait"><span class="yo-spin"></span> Researching (${escHtml(b.depth)}). Reading the website, searching the web and asking Claude. ${b.depth === 'L1' ? 'About 1 minute.' : 'About 1 to 2 minutes.'} Leave this page if you want: research carries on.</div>`;
     else if (b && b.status === 'FAILED') top = `<div class="yo-banner bad">The last research run failed: ${escHtml(b.error || 'unknown reason')}</div>`;
     if (!done) return `<div class="card yo-brief"><div class="yo-card-head"><div class="card-title">Research brief</div><div class="yo-actions">${buttons}</div></div>${top}
-      ${running ? '' : '<p class="lede">No brief yet. Quick research reads the website. Full research also searches the web and reads news. Every claim shows its source, and a claim is a verified fact only when its quoted words are on that page.</p>'}</div>`;
+      ${running ? '' : '<p class="lede">No brief yet. Quick research reads the website and runs one web search. Full research reads twice as many pages, runs two searches and reads news. Every claim shows its source, and a claim is a verified fact only when its quoted words are on that page.</p>'}</div>`;
     const c = done.content;
     const q = c.questions || {};
     const facts = (c.findings || []).filter(f => f.label === 'FACT').length;
@@ -612,7 +612,7 @@
     const japan = `<h3 class="yo-h3">Japan connection: ${escHtml(lab('japan_connection', jc.level))}</h3>
       <p class="yo-dim">${escHtml(jc.rule || '')}${jc.confidence ? ' Confidence: ' + escHtml(jc.confidence) + '.' : ''}</p>
       ${jc.summary ? `<p>${escHtml(jc.summary)}</p>` : ''}${jev || ''}
-      ${done.depth === 'L1' && ['NONE_FOUND', 'WEAK'].includes(jc.level) ? '<p class="yo-dim">Quick research reads only a few pages of the website. Full research also searches the web and reads news, and often finds links a website does not state.</p>' : ''}`;
+      ${done.depth === 'L1' && ['NONE_FOUND', 'WEAK'].includes(jc.level) ? '<p class="yo-dim">Quick research reads only a few pages. Full research reads more pages and more news, and often finds links a website does not state.</p>' : ''}`;
     const groups = {};
     (c.findings || []).forEach(f => (groups[f.topic] = groups[f.topic] || []).push(f));
     const findings = Object.keys(TOPIC_NAMES).filter(t => groups[t]).map(t => `<h4 class="yo-h4">${escHtml(TOPIC_NAMES[t])}</h4>${groups[t].map(f => claimLine(f, f.claim)).join('')}`).join('');

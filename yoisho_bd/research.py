@@ -3,11 +3,11 @@
 How a brief is made:
 
 1. Read the organization's own website: the homepage, then the pages its
-   own menu links to that say the most (about, company, India, Japan,
+   own menu links to which say the most (about, company, India, Japan,
    careers, news). L1 reads up to 4 pages, L2 up to 8. A job board the site
    links to (Greenhouse, Lever, Ashby, Workable) is read as well.
-2. L2 also runs two web searches ("<name>" India, "<name>" Japan) and reads
-   up to 2 outside articles about the organization.
+2. Web search: L1 runs one ("<name>" Japan) and reads up to 1 outside
+   article; L2 runs two ("<name>" Japan, "<name>" India) and reads up to 2.
 3. Claude reads those pages, and only those, and fills the brief. Every
    claim names its source page and the exact words it rests on.
 4. The code then checks every claim. A VERIFIED FACT stays a fact only when
@@ -39,7 +39,7 @@ from yoisho_bd.store import SYSTEM, NotFound, Store, normalize_domain, now_iso
 
 logger = logging.getLogger("yoisho.research")
 
-DEPTHS = {"L1": {"pages": 4, "chars": 6000, "budget": 22000, "searches": 0, "articles": 0},
+DEPTHS = {"L1": {"pages": 4, "chars": 6000, "budget": 24000, "searches": 1, "articles": 1},
           "L2": {"pages": 8, "chars": 6000, "budget": 48000, "searches": 2, "articles": 2}}
 
 # Link text or path words that point at pages worth reading, best first.
@@ -244,7 +244,8 @@ async def read_sources(org: dict, depth: str, reader, searcher=None) -> tuple[li
         from yoisho_bd.store import name_key
         name = org["name"]
         key = name_key(name)
-        queries = [f'"{name}" India', f'"{name}" Japan'][: max(cfg["searches"], 1)]
+        # Japan first: a company's own pages often leave out its Japanese parent.
+        queries = [f'"{name}" Japan', f'"{name}" India'][: max(cfg["searches"], 1)]
         articles = 0
         for q in queries:
             try:
