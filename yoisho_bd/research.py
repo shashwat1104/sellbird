@@ -553,8 +553,8 @@ async def research(store: Store, brief_id: str, *, brain=None, max_percent: floa
                                "date": s.date, "chars": len(s.text)} for s in sources]
         content["notes"] = notes
         content["depth"] = depth
+        await apply_brief(store, org, brief_id, content)     # the record first, then "done"
         await store.finish_brief(brief_id, content, pages_read=sum(s.kind != "search" for s in sources))
-        await apply_brief(store, org, brief_id, content)
     except Exception as e:  # the brief records why; the org keeps its old research
         logger.warning("research %s failed: %s", brief_id, e)
         await store.fail_brief(brief_id, str(e)[:500])
@@ -616,7 +616,7 @@ async def apply_brief(store: Store, org: dict, brief_id: str, c: dict) -> None:
     await store.update_org(org["id"], changes, actor=SYSTEM, reason=reason)
     await apply_r1(store, org, brief_id, c["r1"])
     from yoisho_bd import scoring
-    await scoring.score_org(store, org["id"])
+    await scoring.score_org(store, org["id"], brief={"id": brief_id, "content": c})
 
 
 async def apply_r1(store: Store, org: dict, brief_id: str, r1: dict) -> str:

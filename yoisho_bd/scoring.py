@@ -181,10 +181,11 @@ SCORE_ORG_KEYS = ("japan_connection", "learn_fit", "study_fit", "work_fit", "com
                   "relationship_status", "city")
 
 
-async def score_org(store: Store, org_id: str, *, as_of: date | None = None) -> dict:
+async def score_org(store: Store, org_id: str, *, as_of: date | None = None, brief: dict | None = None) -> dict:
+    """``brief`` is the brief being finished; otherwise the latest finished one."""
     as_of = as_of or today()
     org = await store.get_org(org_id)
-    brief = await store.latest_brief(org_id, done_only=True)
+    brief = brief or await store.latest_brief(org_id, done_only=True)
     contacts = await store.list_contacts(org_id=org_id)
     opps = await store.list_opportunities(org_id=org_id)
     inter = await store.list_interactions(org_id=org_id)
