@@ -22,3 +22,6 @@ def install(registry) -> None:
     registry.add_cli_command(
         "yoisho-score", commands.configure_score,
         help="Yoisho: rescore every organization from stored evidence")
+    registry.add_cli_command(
+        "yoisho-online", commands.configure_online,
+        help="Yoisho: set up, check or switch off the online address")

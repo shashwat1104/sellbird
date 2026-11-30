@@ -2,13 +2,16 @@
 
 Uses ``sellbird.dashboard.build_app`` (docs/extensions.md). Yoisho's routes
 come first and every built-in route keeps working underneath. Sellbird's
-sign-in guard stays in place (the Access step later swaps it for team sign-in).
+sign-in guard stays in place. For the online address (D13), ``access.AccessGate``
+wraps the whole app when .env sets YOISHO_ACCESS_HOST.
 
     /                   Sellbird's dashboard page, titled Yoisho BD OS
     /static/app.js      Sellbird's script with the Yoisho bridge added just
                         before its first screen is drawn (adds the Pipeline
                         place: Organizations, Opportunities, Tasks, Contacts)
     /static/app.css     Sellbird's styles plus the Yoisho theme (orange, glass)
+    /static/auth.js     Sellbird's script, with API calls sending this site's own
+                        cookies, so Cloudflare's sign-in cookie reaches the tunnel
     /static/yoisho-logo The logo from private/brand/, if present
     /static/yoisho-icon The tab icon from private/brand/icon.png, if present
     /static/yoisho/...  Yoisho assets (favicon)
@@ -90,6 +93,21 @@ async def bridged_js():
     return Response(app_js(), media_type="text/javascript", headers=NO_CACHE)
 
 
+AUTH_OMIT = "  o.credentials = 'omit';"
+AUTH_SAME = "  o.credentials = 'same-origin';"
+
+
+def auth_js() -> str:
+    """Same-origin only, as before: the token still never leaves this site."""
+    script = (_sellbird_web() / "auth.js").read_text(encoding="utf-8")
+    return script.replace(AUTH_OMIT, AUTH_SAME, 1)
+
+
+@pages.get("/static/auth.js")
+async def auth_script():
+    return Response(auth_js(), media_type="text/javascript", headers=NO_CACHE)
+
+
 @pages.get("/static/app.css")
 async def themed_css():
     base = (_sellbird_web() / "app.css").read_text(encoding="utf-8")
@@ -125,9 +143,15 @@ async def asset(name: str):
     return Response(target.read_bytes(), media_type=TYPES[target.suffix], headers=NO_CACHE)
 
 
-def build():
+def build(port: int = 5555):
     import sellbird.dashboard as dash
-    return dash.build_app(routers=[pages])
+    from yoisho_bd import access
+
+    app = dash.build_app(routers=[pages])
+    cfg = access.load_from_project()
+    if cfg is None:
+        return app
+    return access.AccessGate(app, cfg, dash.token_store.get, f"127.0.0.1:{port}")
 
 
 def configure_dashboard(parser):
@@ -141,6 +165,8 @@ def configure_dashboard(parser):
         import sellbird.dashboard as dash
         from sellbird import dashboard_instance
 
+        from yoisho_bd import access
+
         bind = dash._check_loopback_bind(args.host)
         url = dash.dashboard_url(args.host, args.port)
         if args.url:
@@ -150,7 +176,13 @@ def configure_dashboard(parser):
         print("  Keep the link private: it opens the dashboard for anyone who has it.\n")
         dashboard_instance.write(dash.DB_PATH.parent, host=bind, port=args.port,
                                  instance=dash.INSTANCE_ID)
-        uvicorn.run(build(), host=bind, port=args.port, log_level="warning",
+        try:
+            app = build(args.port)
+        except access.AccessConfigError as e:
+            raise SystemExit(str(e))
+        if isinstance(app, access.AccessGate):
+            print(f"  Online at https://{app.cfg.host} for {len(app.cfg.emails)} allowed emails.\n")
+        uvicorn.run(app, host=bind, port=args.port, log_level="warning",
                     proxy_headers=False, server_header=False, date_header=False)
 
     return _main
