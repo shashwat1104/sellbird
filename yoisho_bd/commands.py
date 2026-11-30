@@ -78,7 +78,8 @@ def configure_online(parser):
         if args.action == "off":
             _write_env_file({"YOISHO_ACCESS_HOST": "", "COMPOSE_PROFILES": ""})
             print("Online address switched off. Apply it with:\n"
-                  "  sudo -u yoisho -H docker compose up -d --remove-orphans")
+                  "  sudo -u yoisho -H docker compose --profile online rm -sf cloudflared && "
+                  "sudo -u yoisho -H docker compose restart sellbird")
             return
         if args.action == "setup":
             host = input("Online address (no https://): ").strip().lower().removeprefix("https://").rstrip("/")
@@ -95,7 +96,8 @@ def configure_online(parser):
             except access.AccessConfigError as e:
                 raise SystemExit(str(e).replace("Run yoisho-online again.", "Nothing saved."))
             _write_env_file({**updates, "CLOUDFLARE_TUNNEL_TOKEN": token, "COMPOSE_PROFILES": "online"})
-            print("\nSaved. Start it with:\n  sudo -u yoisho -H docker compose up -d")
+            print("\nSaved. Start it with:\n  sudo -u yoisho -H docker compose up -d && "
+                  "sudo -u yoisho -H docker compose restart sellbird")
             return
         try:
             cfg = access.load(env)
