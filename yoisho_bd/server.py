@@ -10,6 +10,7 @@ sign-in guard stays in place (the Access step later swaps it for team sign-in).
                         place: Organizations, Opportunities, Tasks, Contacts)
     /static/app.css     Sellbird's styles plus the Yoisho theme (orange, glass)
     /static/yoisho-logo The logo from private/brand/, if present
+    /static/yoisho-icon The tab icon from private/brand/icon.png, if present
     /static/yoisho/...  Yoisho assets (favicon)
 
 Sellbird's own files are read, never edited. If an update moves the line the
@@ -32,6 +33,7 @@ WEB = HERE / "web"
 PROJECT = HERE.parent
 PRIVATE_BRAND = PROJECT / "private" / "brand"
 LOGO_NAMES = ("logo.svg", "logo.png", "logo.webp")
+ICON_NAMES = ("icon.png", "icon.webp", "icon.svg")
 TYPES = {".css": "text/css", ".js": "text/javascript", ".svg": "image/svg+xml",
          ".png": "image/png", ".webp": "image/webp"}
 NO_CACHE = {"Cache-Control": "no-cache"}
@@ -50,18 +52,23 @@ def _sellbird_web() -> Path:
     return dash.WEB_DIR
 
 
-def _logo() -> Path | None:
-    for name in LOGO_NAMES:
+def _brand(names) -> Path | None:
+    for name in names:
         path = PRIVATE_BRAND / name
         if path.is_file():
             return path
     return None
 
 
+def _logo() -> Path | None:
+    return _brand(LOGO_NAMES)
+
+
 def page_html() -> str:
     html = (_sellbird_web() / "index.html").read_text(encoding="utf-8")
     html = html.replace("<title>Sellbird</title>", "<title>Yoisho BD OS</title>", 1)
-    return html.replace("/static/sellbird-mark.svg", "/static/yoisho/mark.svg")
+    icon = "/static/yoisho-icon" if _brand(ICON_NAMES) else "/static/yoisho/mark.svg"
+    return html.replace("/static/sellbird-mark.svg", icon)
 
 
 def app_js() -> str:
@@ -91,11 +98,19 @@ async def themed_css():
                     media_type="text/css", headers=NO_CACHE)
 
 
+@pages.get("/static/yoisho-icon")
+async def icon():
+    return _brand_file(_brand(ICON_NAMES))
+
+
 @pages.get("/static/yoisho-logo")
 async def logo():
-    path = _logo()
+    return _brand_file(_logo())
+
+
+def _brand_file(path: Path | None):
     if path is None:
-        return PlainTextResponse("no logo", status_code=404)
+        return PlainTextResponse("not found", status_code=404)
     return Response(path.read_bytes(), media_type=TYPES.get(path.suffix, "image/png"),
                     headers={"Cache-Control": "public, max-age=3600",
                              # an SVG logo can hold script: never let it run

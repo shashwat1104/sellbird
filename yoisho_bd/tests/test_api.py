@@ -218,3 +218,13 @@ def test_logo_cannot_run_script(client, tmp_path, monkeypatch):
     monkeypatch.setattr(server, "PRIVATE_BRAND", tmp_path)
     r = client.get("/static/yoisho-logo")
     assert r.status_code == 200 and "default-src 'none'" in r.headers["content-security-policy"]
+
+
+def test_tab_icon_from_private_folder(client, tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "PRIVATE_BRAND", tmp_path)
+    assert "/static/yoisho/mark.svg" in client.get("/").text
+    assert client.get("/static/yoisho-icon").status_code == 404
+    (tmp_path / "icon.png").write_bytes(b"\x89PNG fake")
+    assert "/static/yoisho-icon" in client.get("/").text
+    r = client.get("/static/yoisho-icon")
+    assert r.status_code == 200 and r.headers["content-type"] == "image/png"
