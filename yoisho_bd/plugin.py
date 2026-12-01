@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-from yoisho_bd import api, commands, engine, livecheck, mslogin, server
+from yoisho_bd import api, commands, engine, livecheck, mslogin, server, signature
 
 
 def install(registry) -> None:
+    signature.install()
     registry.add_router(api.router)
     registry.add_cli_command(
         "yoisho-dashboard", server.configure_dashboard,

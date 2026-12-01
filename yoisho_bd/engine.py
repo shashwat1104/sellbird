@@ -92,6 +92,8 @@ async def run_forever(stop: asyncio.Event) -> None:
     from sellbird.config import load_config, load_env
     from sellbird.state import StateManager
 
+    from yoisho_bd import signature
+    signature.install()
     config = load_config()
     env = load_env()
     state = StateManager()
