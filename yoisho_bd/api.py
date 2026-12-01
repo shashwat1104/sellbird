@@ -632,3 +632,39 @@ async def forward_again(reply_id: str):
                          (reply_id,))
         await db.commit()
     return await replies.get_reply(s, reply_id)
+
+
+# ── email health (Phase 2 step 2i) ──
+
+@router.get("/health")
+@handled
+async def email_health():
+    from sellbird.config import load_config
+    from yoisho_bd import health
+    return await health.summary(await store(), await sellbird_state(), load_config())
+
+
+@router.post("/health/dns")
+@handled
+async def email_health_dns():
+    from sellbird.config import load_config
+    from yoisho_bd import health
+    address = load_config().persona.email or ""
+    return await health.run_dns(await store(), address.partition("@")[2])
+
+
+@router.post("/health/pause")
+@handled
+async def email_health_pause():
+    from yoisho_bd import health
+    await health.pause(await sellbird_state())
+    return {"paused": True}
+
+
+@router.post("/health/resume")
+@handled
+async def email_health_resume(request: Request):
+    from yoisho_bd import health
+    data = await body(request)
+    await health.resume(await sellbird_state(), str(data.get("confirm", "")))
+    return {"paused": False}

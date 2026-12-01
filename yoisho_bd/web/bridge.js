@@ -28,6 +28,8 @@
     ycontacts: {pill: 'Contacts', title: 'Contacts', lede: 'Decision-makers at your organizations.'},
     yreplies: {pill: 'Replies', title: 'Replies',
                lede: 'Every prospect reply, forwarded to you first, then sorted and summarised.'},
+    yhealth: {pill: 'Email health', title: 'Email health',
+              lede: 'What went out, what came back, and the switches that keep sending safe.'},
     yemails: {pill: 'Emails', title: 'Emails',
               lede: 'First emails Claude drafted from your research. Nothing sends until you approve it.'},
     yorg: {parent: 'yorgs', title: 'Organization', lede: ''},
@@ -79,7 +81,7 @@
   const sellbirdLoad = loadCurrentTab;
   loadCurrentTab = function () {
     sellbirdLoad();
-    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts, yemails: renderEmails, yreplies: renderReplies,
+    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts, yemails: renderEmails, yreplies: renderReplies, yhealth: renderHealth,
                  yorg: renderOrg, today: renderTodayBlock}[currentTab];
     if (run) ready().then(run).catch(showErr);
     if (currentTab === 'yorg' && orgId) {
@@ -995,4 +997,37 @@
     try { await call(`/replies/${id}/forward-again`, 'POST', {}); toast('Queued. It forwards within 2 minutes.'); yo.close(); refresh(); }
     catch (e) { toast(e.error || 'Could not queue it', 'error'); }
   };
+
+  // ── email health (Phase 2, step 2i) ──
+
+  async function renderHealth() {
+    const h = await call('/health');
+    const stat = (n, l, note) => `<div class="card yo-stat"><div class="yo-big">${escHtml(n)}</div><div class="card-title">${escHtml(l)}</div>${note ? `<div class="yo-dim">${escHtml(note)}</div>` : ''}</div>`;
+    const warm = h.first_cold_day && todayISO() < h.first_cold_day;
+    setActions('yhealth', h.paused ? `<button class="btn btn-primary btn-sm" onclick="yo.resumeSending()">Resume sending</button>`
+      : `<button class="btn btn-secondary btn-sm" onclick="yo.pauseSending()">Pause all sending</button>`);
+    const dns = h.dns ? `<ul class="yo-list">${h.dns.checks.map(c => `<li><div><b>${escHtml(c.name)}</b> <span class="yo-dim">${escHtml(c.detail)}</span></div>
+        <span class="tag ${c.status === 'ok' ? 'good' : c.status === 'fail' ? 'bad' : 'wait'}">${escHtml(c.status.toUpperCase())}</span></li>`).join('')}</ul>
+        <p class="yo-dim">Checked ${escHtml(day(h.dns.checked_at))} for ${escHtml(h.dns.domain)}. Results stand as of that check only.</p>`
+      : '<p class="lede">Not checked yet.</p>';
+    setBody('yhealth', `
+      <div class="yo-banner ${h.paused ? 'bad' : warm ? 'wait' : 'good'}">${h.paused ? 'Sending is paused: ' + escHtml(h.paused) + '. Nothing goes out until you resume.'
+        : warm ? `Warmup: no cold email until ${escHtml(day(h.first_cold_day))}. Approved emails wait in the Outbox.`
+        : `Sending is on: up to ${escHtml(h.cap_today)} cold emails today, in office hours.`}</div>
+      <div class="yo-stats">${stat(h.sent.today, 'Sent today', `limit ${h.cap_today} today, ${h.cap_max} at most`)}${stat(h.sent.week, 'Sent, last 7 days')}${stat(h.sent.total, 'Sent, all time', `${h.sent.queued} approved and waiting`)}
+        ${stat(h.replies_in, 'Replies received', `${h.sent.replies} answers sent`)}${stat(h.bounces, 'Bounces', `${h.bounce_rate}% of sent. Sending pauses itself at ${h.bounce_limit}%`)}
+        ${stat(h.opt_outs, 'Opt-outs', 'never emailed again')}${stat(h.complaints, 'Complaints')}${stat(h.forward_problems, 'Reply alerts needing you', 'see Replies')}</div>
+      <div class="card"><div class="yo-card-head"><div class="card-title">Domain checks for ${escHtml((h.mailbox.split('@')[1]) || 'your domain')}</div>
+        <button class="btn btn-secondary btn-sm" onclick="yo.checkDns()">Check now</button></div>${dns}</div>`);
+  }
+  yo.checkDns = async () => {
+    toast('Checking the domain…');
+    try { await call('/health/dns', 'POST', {}); toast('Checked'); refresh(); } catch (e) { toast(e.error || 'Check failed', 'error'); }
+  };
+  yo.pauseSending = async () => {
+    try { await call('/health/pause', 'POST', {}); toast('All sending paused'); refresh(); } catch (e) { toast(e.error || 'Could not pause', 'error'); }
+  };
+  yo.resumeSending = () => openForm('Resume sending', [['confirm', 'Type resume to confirm', 'text', {required: true}]], {}, 'Resume', async data => {
+    await call('/health/resume', 'POST', data); toast('Sending resumed'); refresh();
+  }, '<p class="yo-dim">Approved emails then go out in office hours, inside the daily limit and the warmup ramp.</p>');
 })();
