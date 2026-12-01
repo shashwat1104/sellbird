@@ -253,4 +253,30 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX IF NOT EXISTS yo_site_org ON yo_website_suggestions(org_id, status);
     """,
+    # 5: outreach drafts (Phase 2, steps 2c and 2d)
+    """
+    CREATE TABLE IF NOT EXISTS yo_drafts (
+        id TEXT PRIMARY KEY,
+        contact_id TEXT NOT NULL REFERENCES yo_contacts(id),
+        org_id TEXT NOT NULL REFERENCES yo_organizations(id),
+        step INTEGER DEFAULT 1,
+        language TEXT DEFAULT 'en',
+        status TEXT DEFAULT 'WRITING',
+        subject TEXT DEFAULT '',
+        body TEXT DEFAULT '',
+        why_org TEXT DEFAULT '',
+        why_person TEXT DEFAULT '',
+        why_now TEXT DEFAULT '',
+        approach TEXT DEFAULT '',
+        evidence TEXT DEFAULT '[]',
+        problems TEXT DEFAULT '[]',
+        error TEXT DEFAULT '',
+        outbox_id TEXT DEFAULT '',
+        created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        updated_at TEXT DEFAULT CURRENT_TIMESTAMP,
+        decided_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS yo_draft_contact ON yo_drafts(contact_id);
+    CREATE INDEX IF NOT EXISTS yo_draft_status ON yo_drafts(status);
+    """,
 ]

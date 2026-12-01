@@ -2,12 +2,13 @@
 
 from __future__ import annotations
 
-from yoisho_bd import api, commands, engine, livecheck, mslogin, server, signature
+from yoisho_bd import api, commands, engine, livecheck, mslogin, outreach, server, signature
 
 
 def install(registry) -> None:
     signature.install()
     registry.add_router(api.router)
+    registry.add_send_rule("yoisho.relationship", outreach.send_rule_for(api.store))
     registry.add_cli_command(
         "yoisho-dashboard", server.configure_dashboard,
         help="Yoisho: run Yoisho BD OS (Sellbird's dashboard with Yoisho's screens)")

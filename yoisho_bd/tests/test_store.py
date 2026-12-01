@@ -6,6 +6,7 @@ from datetime import date, timedelta
 
 import pytest
 
+from yoisho_bd.schema import MIGRATIONS
 from yoisho_bd.importer import import_csv
 from yoisho_bd.store import (DuplicateOrganization, NotFound, Store, name_key,
                              normalize_domain, today)
@@ -49,7 +50,7 @@ def test_init_is_repeatable_and_leaves_user_version_alone(store):
         return uv, sv
     uv, sv = run(check())
     assert uv == 0          # Sellbird's migration counter is never touched
-    assert sv == "4"
+    assert sv == str(len(MIGRATIONS))
 
 
 # ── organizations ──

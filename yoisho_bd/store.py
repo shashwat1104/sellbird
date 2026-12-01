@@ -116,7 +116,7 @@ _DATE_FIELDS = {"next_action_date", "last_contact", "next_follow_up", "due_date"
 PREFIX = {"yo_organizations": "ORG", "yo_contacts": "CON", "yo_opportunities": "OPP",
           "yo_tasks": "TSK", "yo_interactions": "INT", "yo_briefs": "BRF",
           "yo_evidence": "EVD", "yo_scores": "SCR", "yo_discovery_runs": "RUN",
-          "yo_discovery_results": "RES"}
+          "yo_discovery_results": "RES", "yo_drafts": "DRF"}
 
 
 def _clean_date(field: str, value) -> str:
@@ -847,6 +847,59 @@ class Store:
         row = dict(row)
         row["content"] = json.loads(row["content"])
         return row
+
+    # ── outreach drafts (Phase 2) ──
+
+    DRAFT_FIELDS = {"status", "subject", "body", "language", "why_org", "why_person", "why_now",
+                    "approach", "evidence", "problems", "error", "outbox_id", "decided_at"}
+
+    @staticmethod
+    def _draft_row(row) -> dict:
+        row = dict(row)
+        for key in ("evidence", "problems"):
+            row[key] = json.loads(row.get(key) or "[]")
+        return row
+
+    async def create_draft(self, contact_id: str, *, language: str = "en", step: int = 1) -> dict:
+        async with self.connect() as db:
+            contact = await self._get(db, "yo_contacts", contact_id)
+            record_id = await self._insert(db, "yo_drafts", {
+                "contact_id": contact_id, "org_id": contact["org_id"], "language": language,
+                "step": int(step), "status": "WRITING", "created_at": now_iso(), "updated_at": now_iso()})
+            await self._audit(db, "yo_drafts", record_id, "status", None, "WRITING", FOUNDER, "draft requested")
+            await db.commit()
+        return await self.get_draft(record_id)
+
+    async def get_draft(self, draft_id: str) -> dict:
+        async with self.connect() as db:
+            return self._draft_row(await self._get(db, "yo_drafts", draft_id))
+
+    async def update_draft(self, draft_id: str, changes: dict, *, actor: str = FOUNDER,
+                           reason: str = "") -> dict:
+        unknown = set(changes) - self.DRAFT_FIELDS
+        if unknown:
+            raise ValueError(f"draft: unknown field(s) {', '.join(sorted(unknown))}")
+        changes = {k: json.dumps(v) if k in ("evidence", "problems") else v for k, v in changes.items()}
+        async with self.connect() as db:
+            row = await self._update(db, "yo_drafts", draft_id, changes, actor=actor, reason=reason)
+            await db.commit()
+        return self._draft_row(row)
+
+    async def list_drafts(self, *, status: str = "", org_id: str = "", contact_id: str = "",
+                          limit: int = 200) -> list[dict]:
+        where, params = [], []
+        for key, value in (("d.status", status), ("d.org_id", org_id), ("d.contact_id", contact_id)):
+            if value:
+                where.append(f"{key}=?")
+                params.append(value)
+        sql = ("SELECT d.*, c.name AS contact_name, c.email AS contact_email, o.name AS org_name "
+               "FROM yo_drafts d JOIN yo_contacts c ON c.id=d.contact_id "
+               "JOIN yo_organizations o ON o.id=d.org_id"
+               + (" WHERE " + " AND ".join(where) if where else "")
+               + " ORDER BY d.updated_at DESC, d.id DESC LIMIT ?")
+        async with self.connect() as db:
+            async with db.execute(sql, (*params, int(limit))) as c:
+                return [self._draft_row(r) for r in await c.fetchall()]
 
     async def save_score(self, org_id: str, total: int, priority: str, factors: dict, *,
                          explanation: str = "", inputs_hash: str = "") -> dict:

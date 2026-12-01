@@ -26,6 +26,8 @@
             lede: 'Learn, Study and Work opportunities. Values stay empty until you know them.'},
     ytasks: {pill: 'Tasks', title: 'Tasks', lede: 'What to do, and when. Tick a task to complete it.'},
     ycontacts: {pill: 'Contacts', title: 'Contacts', lede: 'Decision-makers at your organizations.'},
+    yemails: {pill: 'Emails', title: 'Emails',
+              lede: 'First emails Claude drafted from your research. Nothing sends until you approve it.'},
     yorg: {parent: 'yorgs', title: 'Organization', lede: ''},
   };
   for (const [id, p] of Object.entries(PAGES)) {
@@ -75,7 +77,7 @@
   const sellbirdLoad = loadCurrentTab;
   loadCurrentTab = function () {
     sellbirdLoad();
-    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts,
+    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts, yemails: renderEmails,
                  yorg: renderOrg, today: renderTodayBlock}[currentTab];
     if (run) ready().then(run).catch(showErr);
     if (currentTab === 'yorg' && orgId) {
@@ -344,7 +346,7 @@
       ['Score', o.opportunity_score ?? 'Not scored'], ['Last contact', day(o.last_contact) || 'None recorded'],
       ['Next action', [o.next_action, day(o.next_action_date)].filter(Boolean).join(', ') || 'None set'], ['Added', day(o.created_at)]];
     setBody('yorg', `
-      <div class="yo-banner ${co.allowed ? 'good' : o.competitor_class === 'YELLOW' ? 'wait' : 'bad'}">Cold outreach: ${co.allowed ? 'allowed once qualified (email comes in Phase 2)' : escHtml(co.reason)}</div>
+      <div class="yo-banner ${co.allowed ? 'good' : o.competitor_class === 'YELLOW' ? 'wait' : 'bad'}">Cold outreach: ${co.allowed ? 'allowed. Draft a first email from a contact with a verified address.' : escHtml(co.reason)}</div>
       <div class="yo-two">
         <div class="card"><div class="card-title">Details</div><dl class="yo-dl">${dl.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v)}</dd>`).join('')}</dl>
           ${o.notes ? `<p class="yo-notes">${escHtml(o.notes)}</p>` : ''}</div>
@@ -365,8 +367,11 @@
         ${d.contacts.length ? `<ul class="yo-list">${d.contacts.map(c => `<li class="${c.archived_at ? 'yo-archived' : ''}"><div><a href="#" onclick="yo.editContact('${escHtml(c.id)}');return false" class="yo-name">${escHtml(c.name)}</a>${c.is_primary ? ' <span class="tag acc">Primary</span>' : ''}
           <div class="yo-dim">${escHtml([c.job_title, c.department].filter(Boolean).join(', '))}${c.email ? ` · ${escHtml(c.email)} <span class="tag ${c.verification_status === 'VERIFIED' ? 'good' : c.verification_status === 'INVALID' ? 'bad' : 'wait'}">${escHtml(lab('verification', c.verification_status))}</span> from ${escHtml(c.email_source)}` : ''}</div>
           <div class="yo-dim">Found: ${safeUrl(c.source) ? `<a href="${escHtml(safeUrl(c.source))}" target="_blank" rel="noopener noreferrer">${escHtml(c.source)}</a>` : escHtml(c.source || 'no source recorded')}</div></div>
-          ${c.archived_at ? '<span class="yo-dim">Archived</span>' : !c.email && o.domain ? `<button class="btn btn-secondary btn-sm" onclick="yo.findEmail('${escHtml(c.id)}')">Find email</button>` : ''}</li>`).join('')}</ul>`
+          ${c.archived_at ? '<span class="yo-dim">Archived</span>' : !c.email && o.domain ? `<button class="btn btn-secondary btn-sm" onclick="yo.findEmail('${escHtml(c.id)}')">Find email</button>`
+            : co.allowed && c.email && c.verification_status === 'VERIFIED' && (c.relationship_status || 'COLD_PROSPECT') === 'COLD_PROSPECT' ? `<button class="btn btn-primary btn-sm" onclick="yo.draft('${escHtml(c.id)}')">Draft email</button>` : ''}</li>`).join('')}</ul>`
           : '<p class="lede">No contacts yet. Add someone a research brief names, find people through Hunter, or add someone you know. Up to 2 primary contacts. Every contact needs a source.</p>'}</div>
+      <div class="card"><div class="card-title">Emails (${d.drafts.length})</div>
+        ${d.drafts.length ? `<ul class="yo-list">${d.drafts.map(draftLine).join('')}</ul>` : '<p class="lede">No emails yet. Draft one from a contact above.</p>'}</div>
       <div class="card"><div class="yo-card-head"><div class="card-title">Opportunities</div><button class="btn btn-secondary btn-sm" onclick="yo.addOpp()">${icon('plus')}Add opportunity</button></div>
         ${d.opportunities.length ? `<ul class="yo-list">${d.opportunities.map(p => `<li class="${p.archived_at ? 'yo-archived' : ''}"><div><a href="#" onclick="yo.editOpp('${escHtml(p.id)}');return false" class="yo-name">${escHtml(p.name)}</a>
           <div class="yo-dim">${escHtml(lab('pillar', p.pillar))} · ${escHtml(lab('opp_stage', p.stage))}${p.next_action ? ` · Next: ${escHtml(p.next_action)}` : ''}</div></div></li>`).join('')}</ul>`
@@ -839,4 +844,94 @@
         block('Next 7 days', b.upcoming, 'Nothing in the next 7 days.') +
         (b.later.length ? block('Later', b.later, '') : '') + (b.no_date.length ? block('No date', b.no_date, '') : ''));
   }
+
+  // ── emails: drafts, review, approval (Phase 2, steps 2c and 2d) ──
+
+  const DRAFT_STATUS = {WRITING: ['wait', 'Writing'], DRAFT: ['acc', 'Waiting for you'], APPROVED: ['good', 'Approved, queued'],
+                        REJECTED: ['', 'Rejected'], FAILED: ['bad', 'Failed']};
+  const draftTag = s => { const [c, l] = DRAFT_STATUS[s] || ['', s]; return `<span class="tag ${c}">${escHtml(l)}</span>`; };
+  function draftLine(d) {
+    return `<li><div><a href="#" class="yo-name" onclick="yo.openDraft('${escHtml(d.id)}');return false">${escHtml(d.subject || (d.status === 'WRITING' ? 'Being written…' : 'No subject'))}</a>
+      <div class="yo-dim">${escHtml(d.contact_name || '')}${d.org_name ? ` · ${escHtml(d.org_name)}` : ''} · ${d.language === 'ja' ? 'Japanese' : 'English'} · ${escHtml(day(d.updated_at))}</div></div>${draftTag(d.status)}</li>`;
+  }
+
+  yo.draft = async contactId => {
+    try { const d = await call(`/contacts/${contactId}/drafts`, 'POST', {}); toast('Claude is writing the draft. About 1 minute.'); yo.openDraft(d.id); }
+    catch (e) { toast(e.error || 'Could not start a draft', 'error'); }
+  };
+
+  const ddlg = document.createElement('dialog');
+  ddlg.className = 'modal yo-modal yo-draft';
+  ddlg.id = 'yo-draft';
+  ddlg.setAttribute('aria-labelledby', 'yo-draft-title');
+  document.body.appendChild(ddlg);
+  let draftTimer = null;
+  ddlg.addEventListener('close', () => { clearTimeout(draftTimer); draftTimer = null; });
+
+  yo.openDraft = async id => {
+    clearTimeout(draftTimer);
+    let r;
+    try { r = await call('/drafts/' + id); } catch (e) { toast(e.error || 'Could not open the draft', 'error'); return; }
+    const d = r.draft, c = r.contact, o = r.org;
+    const head = `<div class="modal-head"><div><h3 id="yo-draft-title">Email to ${escHtml(c.name)}</h3>
+      <p class="yo-dim">${escHtml(o.name)} · ${escHtml(c.email || '')} · ${d.language === 'ja' ? 'Japanese' : 'English'} · ${escHtml(d.id)}</p></div>
+      <button type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Close" onclick="yo.closeDraft()">&times;</button></div>`;
+    let bodyHtml, foot = '<button type="button" class="btn btn-ghost" onclick="yo.closeDraft()">Close</button>';
+    if (d.status === 'WRITING') {
+      bodyHtml = '<div class="yo-banner wait"><span class="yo-spin"></span> Claude is writing from your research. This window updates by itself.</div>';
+      draftTimer = setTimeout(() => { if (ddlg.open) yo.openDraft(id); }, 4000);
+    } else if (d.status === 'FAILED') {
+      bodyHtml = `<div class="yo-err">${escHtml(d.error || 'Drafting failed.')}</div>`;
+      foot += `<button type="button" class="btn btn-primary" onclick="yo.closeDraft();yo.draft('${escHtml(c.id)}')">Try again</button>`;
+    } else {
+      const editable = d.status === 'DRAFT';
+      const why = [['Why this organization', d.why_org], ['Why this person', d.why_person], ['Why now', d.why_now], ['Recommended approach', d.approach]];
+      const ev = r.evidence.length ? `<ul class="yo-list yo-small">${r.evidence.map(e => `<li><div><span class="tag ${e.label === 'FACT' ? 'good' : 'wait'}">${escHtml(lab('evidence_label', e.label))}</span> ${escHtml(e.claim)}
+          ${safeUrl(e.source_url) ? `<div class="yo-dim"><a href="${escHtml(safeUrl(e.source_url))}" target="_blank" rel="noopener noreferrer">${escHtml(e.source_title || e.source_url)}</a></div>` : ''}</div></li>`).join('')}</ul>`
+        : '<p class="yo-dim">No evidence cited. Check the claims before you approve.</p>';
+      bodyHtml = `<div class="yo-banner ${d.status === 'APPROVED' ? 'good' : ''}">${draftTag(d.status)} ${d.status === 'APPROVED' ? 'In the Outbox. It sends inside the contact’s office hours, after every send check.' : d.status === 'REJECTED' ? 'Rejected. Nothing was sent.' : 'Read it, edit it, then approve or reject.'}</div>
+        <dl class="yo-dl">${why.map(([k, v]) => `<dt>${escHtml(k)}</dt><dd>${escHtml(v || 'Not given')}</dd>`).join('')}</dl>
+        <div class="card-title">Evidence</div>${ev}
+        ${d.problems.length ? `<div class="yo-err"><b>Fix before approving:</b><ul>${d.problems.map(p => `<li>${escHtml(p)}</li>`).join('')}</ul></div>` : ''}
+        <div class="form-group yo-wide"><label class="form-label" for="yo-d-subject">Subject</label><input class="form-input" id="yo-d-subject" value="${escHtml(d.subject)}"${editable ? '' : ' disabled'}></div>
+        <div class="form-group yo-wide"><label class="form-label" for="yo-d-body">Email</label><textarea class="form-input" id="yo-d-body" rows="10"${editable ? '' : ' disabled'}>${escHtml(d.body)}</textarea>
+          <p class="yo-dim">Your signature and logo go under it when it sends.</p></div><div id="yo-d-err"></div>`;
+      if (editable) {
+        foot = `<button type="button" class="btn btn-ghost" onclick="yo.rejectDraft('${escHtml(d.id)}')">Reject</button>
+          <button type="button" class="btn btn-secondary" onclick="yo.saveDraft('${escHtml(d.id)}')">Save edit</button>
+          <button type="button" class="btn btn-primary" onclick="yo.approveDraft('${escHtml(d.id)}')"${d.problems.length ? ' disabled title="Fix the problems first"' : ''}>Approve and queue</button>`;
+      }
+    }
+    ddlg.innerHTML = head + `<div class="modal-body">${bodyHtml}</div><div class="modal-foot">${foot}</div>`;
+    if (!ddlg.open) ddlg.showModal();
+  };
+  yo.closeDraft = () => { if (ddlg.open) ddlg.close(); refresh(); };
+
+  async function draftAction(id, path, method, data, done) {
+    const err = document.getElementById('yo-d-err');
+    if (err) err.innerHTML = '';
+    try { await call(path, method, data); if (done) toast(done); await yo.openDraft(id); }
+    catch (e) { if (err) err.innerHTML = `<div class="yo-err">${escHtml(e.error || 'Could not save.')}</div>`; else toast(e.error || 'Could not save', 'error'); }
+  }
+  const draftFields = () => ({subject: document.getElementById('yo-d-subject').value, body: document.getElementById('yo-d-body').value});
+  yo.saveDraft = id => draftAction(id, '/drafts/' + id, 'PATCH', draftFields(), 'Saved and checked');
+  yo.approveDraft = async id => {
+    const f = draftFields();
+    await draftAction(id, '/drafts/' + id, 'PATCH', f);
+    const now = await call('/drafts/' + id);
+    if (now.draft.problems.length) return;
+    await draftAction(id, `/drafts/${id}/approve`, 'POST', {}, 'Approved. Queued in the Outbox.');
+  };
+  yo.rejectDraft = id => draftAction(id, `/drafts/${id}/reject`, 'POST', {reason: ''}, 'Rejected');
+
+  async function renderEmails() {
+    const want = state.emails || 'DRAFT';
+    const items = (await call('/drafts?status=' + (want === 'ALL' ? '' : want))).items;
+    const pill = (k, l) => `<button class="btn btn-sm ${want === k ? 'btn-primary' : 'btn-ghost'}" onclick="yo.emailFilter('${k}')">${escHtml(l)}</button>`;
+    setActions('yemails', pill('DRAFT', 'Waiting for you') + pill('WRITING', 'Writing') + pill('APPROVED', 'Approved') + pill('REJECTED', 'Rejected') + pill('ALL', 'All'));
+    setBody('yemails', items.length ? `<div class="card"><ul class="yo-list">${items.map(draftLine).join('')}</ul></div>`
+      : emptyState('&#9993;', want === 'DRAFT' ? 'Nothing waiting for you' : 'No emails here',
+                   'Open an organization with research done, then press Draft email on a contact with a verified address.'));
+  }
+  yo.emailFilter = k => { state.emails = k; renderEmails().catch(showErr); };
 })();

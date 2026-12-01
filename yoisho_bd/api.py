@@ -122,10 +122,11 @@ async def create_org(request: Request):
 @router.get("/orgs/{org_id}")
 @handled
 async def get_org(org_id: str):
-    from yoisho_bd import research
+    from yoisho_bd import outreach, research
     s = await store()
     org = await s.get_org(org_id)
     await research.reap(s)
+    await outreach.reap(s)
     done = await s.latest_brief(org_id, done_only=True)
     allowed, why = Store.cold_outreach_allowed(org)
     return {
@@ -142,6 +143,7 @@ async def get_org(org_id: str):
         "score": await s.latest_score(org_id),
         "suggestions": research.suggestions(org, done["content"]) if done else [],
         "history": (await s.history(org_id))[-30:],
+        "drafts": await s.list_drafts(org_id=org_id),
     }
 
 
@@ -490,3 +492,77 @@ async def reject_website(sid: int):
     from yoisho_bd import websites
     await websites.reject(await store(), sid)
     return {"ok": True}
+
+
+# ── outreach drafts and approval (Phase 2 steps 2c and 2d) ──
+
+_STATE = None
+
+
+async def sellbird_state():
+    global _STATE
+    if _STATE is None:
+        from sellbird.state import StateManager
+        st = StateManager()
+        await st.init_db()
+        _STATE = st
+    return _STATE
+
+
+def use_state(st) -> None:
+    """Tests point approval at their own Sellbird database."""
+    global _STATE
+    _STATE = st
+
+
+@router.post("/contacts/{contact_id}/drafts")
+@handled
+async def start_draft(contact_id: str):
+    from yoisho_bd import outreach
+    return await outreach.start(await store(), contact_id)
+
+
+@router.get("/drafts")
+@handled
+async def list_drafts(status: str = "", org_id: str = ""):
+    from yoisho_bd import outreach
+    s = await store()
+    await outreach.reap(s)
+    return {"items": await s.list_drafts(status=status.upper(), org_id=org_id)}
+
+
+@router.get("/drafts/{draft_id}")
+@handled
+async def get_draft(draft_id: str):
+    s = await store()
+    draft = await s.get_draft(draft_id)
+    evidence = {e["id"]: e for e in await s.list_evidence(draft["org_id"])}
+    return {"draft": draft, "contact": await s.get_contact(draft["contact_id"]),
+            "org": await s.get_org(draft["org_id"]),
+            "evidence": [evidence[i] for i in draft["evidence"] if i in evidence]}
+
+
+@router.patch("/drafts/{draft_id}")
+@handled
+async def edit_draft(draft_id: str, request: Request):
+    from yoisho_bd import outreach
+    data = await body(request)
+    return await outreach.edit(await store(), draft_id, str(data.get("subject", "")), str(data.get("body", "")))
+
+
+@router.post("/drafts/{draft_id}/approve")
+@handled
+async def approve_draft(draft_id: str):
+    from sellbird.config import load_config
+    from yoisho_bd import outreach
+    provider = load_config().channels.email.provider
+    return await outreach.approve(await store(), await sellbird_state(), draft_id, provider=provider)
+
+
+@router.post("/drafts/{draft_id}/reject")
+@handled
+async def reject_draft(draft_id: str, request: Request):
+    from yoisho_bd import outreach
+    data = await body(request)
+    return await outreach.reject(await store(), draft_id, str(data.get("reason", "")))
+
