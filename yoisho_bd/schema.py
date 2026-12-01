@@ -279,4 +279,10 @@ MIGRATIONS: list[str] = [
     CREATE INDEX IF NOT EXISTS yo_draft_contact ON yo_drafts(contact_id);
     CREATE INDEX IF NOT EXISTS yo_draft_status ON yo_drafts(status);
     """,
+    # 6: follow-ups belong to a chain started by a first email (Phase 2, step 2e)
+    """
+    ALTER TABLE yo_drafts ADD COLUMN chain_id TEXT DEFAULT '';
+    ALTER TABLE yo_drafts ADD COLUMN send_after TEXT DEFAULT '';
+    CREATE INDEX IF NOT EXISTS yo_draft_chain ON yo_drafts(chain_id, step);
+    """,
 ]

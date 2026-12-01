@@ -144,7 +144,24 @@ async def get_org(org_id: str):
         "suggestions": research.suggestions(org, done["content"]) if done else [],
         "history": (await s.history(org_id))[-30:],
         "drafts": await s.list_drafts(org_id=org_id),
+        "outreach": await _outreach_status(s, org_id),
     }
+
+
+async def _outreach_status(s, org_id: str) -> dict:
+    """contact id -> outreach status (Draft, Sent, Follow-up due, Replied, ...)."""
+    from yoisho_bd import followups
+    drafts = await s.list_drafts(org_id=org_id)
+    out = {}
+    for cid in {d["contact_id"] for d in drafts}:
+        mine = [d for d in drafts if d["contact_id"] == cid]
+        stopped = ""
+        try:
+            stopped = await followups.stop_reason(await sellbird_state(), await s.get_contact(cid))
+        except Exception:
+            stopped = ""
+        out[cid] = followups.status_for(mine, stopped)
+    return out
 
 
 @router.patch("/orgs/{org_id}")

@@ -851,7 +851,8 @@ class Store:
     # ── outreach drafts (Phase 2) ──
 
     DRAFT_FIELDS = {"status", "subject", "body", "language", "why_org", "why_person", "why_now",
-                    "approach", "evidence", "problems", "error", "outbox_id", "decided_at"}
+                    "approach", "evidence", "problems", "error", "outbox_id", "decided_at",
+                    "chain_id", "send_after"}
 
     @staticmethod
     def _draft_row(row) -> dict:
@@ -860,12 +861,16 @@ class Store:
             row[key] = json.loads(row.get(key) or "[]")
         return row
 
-    async def create_draft(self, contact_id: str, *, language: str = "en", step: int = 1) -> dict:
+    async def create_draft(self, contact_id: str, *, language: str = "en", step: int = 1,
+                           chain_id: str = "", send_after: str = "", subject: str = "") -> dict:
         async with self.connect() as db:
             contact = await self._get(db, "yo_contacts", contact_id)
             record_id = await self._insert(db, "yo_drafts", {
                 "contact_id": contact_id, "org_id": contact["org_id"], "language": language,
-                "step": int(step), "status": "WRITING", "created_at": now_iso(), "updated_at": now_iso()})
+                "step": int(step), "status": "WRITING", "chain_id": chain_id, "send_after": send_after,
+                "subject": subject, "created_at": now_iso(), "updated_at": now_iso()})
+            if not chain_id:
+                await db.execute("UPDATE yo_drafts SET chain_id=? WHERE id=?", (record_id, record_id))
             await self._audit(db, "yo_drafts", record_id, "status", None, "WRITING", FOUNDER, "draft requested")
             await db.commit()
         return await self.get_draft(record_id)
@@ -886,9 +891,10 @@ class Store:
         return self._draft_row(row)
 
     async def list_drafts(self, *, status: str = "", org_id: str = "", contact_id: str = "",
-                          limit: int = 200) -> list[dict]:
+                          chain_id: str = "", limit: int = 200) -> list[dict]:
         where, params = [], []
-        for key, value in (("d.status", status), ("d.org_id", org_id), ("d.contact_id", contact_id)):
+        for key, value in (("d.status", status), ("d.org_id", org_id), ("d.contact_id", contact_id),
+                           ("d.chain_id", chain_id)):
             if value:
                 where.append(f"{key}=?")
                 params.append(value)
