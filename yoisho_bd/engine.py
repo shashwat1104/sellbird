@@ -104,6 +104,7 @@ async def run_forever(stop: asyncio.Event) -> None:
     interval = max(1, int(config.usage.heartbeat_interval_minutes)) * 60
     errors = 0
     logger.info("Yoisho engine online. Sellbird's prospect finder and writer stay off.")
+    forwarder = asyncio.create_task(forward_forever(stop, config, env, state))
     while not stop.is_set():
         try:
             logger.info("Cycle: %s.", await cycle(config, state, brain, sender, handler))
@@ -119,7 +120,32 @@ async def run_forever(stop: asyncio.Event) -> None:
             await asyncio.wait_for(stop.wait(), timeout=wait)
         except asyncio.TimeoutError:
             pass
+    forwarder.cancel()
     logger.info("Yoisho engine stopped.")
+
+
+async def forward_forever(stop: asyncio.Event, config, env, state) -> None:
+    """Step 2g: every 2 minutes, record new prospect replies and forward them.
+    Its own loop, so forwarding never waits for the cycle or for any AI."""
+    from sellbird.integrations.mail_provider import get_mail_provider, identity_from_config
+    from yoisho_bd import api, replies
+
+    provider = get_mail_provider(config, env)
+    if provider is None or getattr(provider, "name", "") != "microsoft":
+        logger.warning("Reply forwarding needs the Microsoft 365 mailbox. Not running.")
+        return
+    own = [identity_from_config(config).address]
+    while not stop.is_set():
+        try:
+            report = await asyncio.wait_for(replies.fast_pass(await api.store(), state, provider, own), timeout=100)
+            if any(report.values()):
+                logger.info("Replies: %s", report)
+        except Exception as e:
+            logger.warning("Reply forwarding pass failed: %s", type(e).__name__)
+        try:
+            await asyncio.wait_for(stop.wait(), timeout=replies.FORWARD_EVERY_SECONDS)
+        except asyncio.TimeoutError:
+            pass
 
 
 def configure(parser):

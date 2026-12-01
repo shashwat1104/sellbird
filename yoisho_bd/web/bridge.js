@@ -26,6 +26,8 @@
             lede: 'Learn, Study and Work opportunities. Values stay empty until you know them.'},
     ytasks: {pill: 'Tasks', title: 'Tasks', lede: 'What to do, and when. Tick a task to complete it.'},
     ycontacts: {pill: 'Contacts', title: 'Contacts', lede: 'Decision-makers at your organizations.'},
+    yreplies: {pill: 'Replies', title: 'Replies',
+               lede: 'Every prospect reply, forwarded to you first, then sorted and summarised.'},
     yemails: {pill: 'Emails', title: 'Emails',
               lede: 'First emails Claude drafted from your research. Nothing sends until you approve it.'},
     yorg: {parent: 'yorgs', title: 'Organization', lede: ''},
@@ -77,7 +79,7 @@
   const sellbirdLoad = loadCurrentTab;
   loadCurrentTab = function () {
     sellbirdLoad();
-    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts, yemails: renderEmails,
+    const run = {yfind: renderFind, yorgs: renderOrgs, yopps: renderOpps, ytasks: renderTasks, ycontacts: renderContacts, yemails: renderEmails, yreplies: renderReplies,
                  yorg: renderOrg, today: renderTodayBlock}[currentTab];
     if (run) ready().then(run).catch(showErr);
     if (currentTab === 'yorg' && orgId) {
@@ -850,7 +852,7 @@
   const DRAFT_STATUS = {WRITING: ['wait', 'Writing'], DRAFT: ['acc', 'Waiting for you'], APPROVED: ['good', 'Approved, queued'],
                         SENT: ['good', 'Sent'], NOT_SENT: ['bad', 'Not sent'], STOPPED: ['', 'Stopped'],
                         REJECTED: ['', 'Rejected'], FAILED: ['bad', 'Failed']};
-  const stepName = d => +d.step > 1 ? `Follow-up ${+d.step - 1}` : 'First email';
+  const stepName = d => +d.step > 1 ? `Follow-up ${+d.step - 1}` : +d.step === 0 ? 'Reply' : 'First email';
   const draftTag = s => { const [c, l] = DRAFT_STATUS[s] || ['', s]; return `<span class="tag ${c}">${escHtml(l)}</span>`; };
   function draftLine(d) {
     return `<li><div><a href="#" class="yo-name" onclick="yo.openDraft('${escHtml(d.id)}');return false">${escHtml(d.subject || (d.status === 'WRITING' ? 'Being written…' : 'No subject'))}</a>
@@ -936,4 +938,61 @@
                    'Open an organization with research done, then press Draft email on a contact with a verified address.'));
   }
   yo.emailFilter = k => { state.emails = k; renderEmails().catch(showErr); };
+
+  // ── replies: forwarding and inbox (Phase 2, steps 2g and 2h) ──
+
+  const FWD = {PENDING: ['wait', 'Forwarding'], SENDING: ['wait', 'Forwarding'], FORWARDED: ['good', 'Forwarded'],
+               FAILED: ['bad', 'Forward failed'], CHECK: ['bad', 'Check Sent Items'], NOT_SET: ['wait', 'Not forwarded: no address set']};
+  const fwdTag = s => { const [c, l] = FWD[s] || ['', s]; return `<span class="tag ${c}">${escHtml(l)}</span>`; };
+  const impTag = i => i ? `<span class="tag ${i === 'HIGH' ? 'bad' : i === 'MEDIUM' ? 'wait' : ''}">${escHtml(i.charAt(0) + i.slice(1).toLowerCase())}</span>` : '';
+
+  async function renderReplies() {
+    const r = await call('/replies');
+    const n = r.notify;
+    const set = n.to.length || n.cc.length;
+    setActions('yreplies', `<button class="btn btn-secondary btn-sm" onclick="yo.notifyForm()">${set ? 'Change alert address' : 'Set alert address'}</button>`);
+    yo._notify = n;
+    const top = (set ? `<div class="yo-banner good">Replies forward to ${escHtml(n.to.join(', ') || n.cc[0])}${n.cc.length && n.to.length ? `, copy to ${escHtml(n.cc.join(', '))}` : ''}, within about 2 minutes, before any AI runs.</div>`
+      : `<div class="yo-banner bad">Reply alerts are off. Replies stay safe here, and forward once you set an address.</div>`) +
+      (r.problems ? `<div class="yo-err">${r.problems} forward${r.problems === 1 ? '' : 's'} failed or need a check. Open them below.</div>` : '');
+    setBody('yreplies', top + (r.items.length ? `<div class="card"><ul class="yo-list">${r.items.map(x => `<li><div>
+        <a href="#" class="yo-name" onclick="yo.openReply('${escHtml(x.id)}');return false">${escHtml(x.subject || '(no subject)')}</a>
+        <div class="yo-dim">${escHtml(x.contact_name || x.from_email)}${x.org_name ? ` · ${escHtml(x.org_name)}` : ''} · ${escHtml(day(x.received_at || x.detected_at))}</div>
+        ${x.summary ? `<div class="yo-notes">${escHtml(x.summary)}</div>` : ''}</div>
+        <span class="yo-tags">${x.category ? `<span class="tag acc">${escHtml(x.category)}</span>` : x.analysis_status === 'PENDING' ? '<span class="tag wait">Analysing</span>' : ''}${impTag(x.importance)}${fwdTag(x.forward_status)}</span></li>`).join('')}</ul></div>`
+      : emptyState('&#9993;', 'No replies yet', 'Replies from people you email land here and in your inbox.')));
+  }
+
+  yo.notifyForm = () => openForm('Where reply alerts go', [['to', 'Send to (comma between addresses)', 'text', {wide: true, required: true}], ['cc', 'Copy to (optional)', 'text', {wide: true}]],
+    {to: (yo._notify || {to: []}).to.join(', '), cc: (yo._notify || {cc: []}).cc.join(', ')}, 'Save', async data => {
+      await call('/settings/reply-notify', 'PUT', data); toast('Saved'); refresh();
+    });
+
+  yo.openReply = async id => {
+    let r;
+    try { r = await call('/replies/' + id); } catch (e) { toast(e.error || 'Could not open the reply', 'error'); return; }
+    const x = r.reply, a = x.analysis || {};
+    const list = (label, items) => items && items.length ? `<dt>${escHtml(label)}</dt><dd>${items.map(escHtml).join('<br>')}</dd>` : '';
+    const forward = `<dl class="yo-dl"><dt>Forwarding</dt><dd>${fwdTag(x.forward_status)} ${x.forwarded_at ? escHtml(day(x.forwarded_at)) : ''}</dd>
+      <dt>Attempts</dt><dd>${escHtml(x.forward_attempts)}</dd>${x.forward_error ? `<dt>Last error</dt><dd>${escHtml(x.forward_error)}</dd>` : ''}
+      <dt>Message ID</dt><dd class="yo-small">${escHtml(x.message_id || 'none')}</dd><dt>Detected</dt><dd>${escHtml(x.detected_at)} UTC</dd></dl>
+      ${x.forward_status === 'CHECK' ? '<p class="yo-dim">Microsoft may have sent this forward. Look in partnerships@ Sent Items first. Forward again only if it is not there.</p>' : ''}`;
+    const analysis = x.analysis_status === 'DONE' ? `<dl class="yo-dl"><dt>Category</dt><dd><span class="tag acc">${escHtml(x.category)}</span> ${impTag(x.importance)}</dd>
+        <dt>Summary</dt><dd>${escHtml(a.summary)}</dd><dt>Intent</dt><dd>${escHtml(a.intent || 'Not stated')}</dd>
+        ${list('Questions', a.questions)}${list('Interests', a.interests)}${list('Concerns', a.concerns)}${list('Opportunities', a.opportunities)}
+        ${list('Commitments', a.commitments)}${list('Deadlines', a.deadlines)}${list('Tasks', (a.tasks || []).map(t => t.title + (t.due ? ` (by ${t.due})` : '')))}
+        <dt>Next action</dt><dd>${escHtml(a.next_action || 'None')}</dd><dt>Recommended</dt><dd>${escHtml(a.recommended_action || '')}</dd></dl>`
+      : x.analysis_status === 'FAILED' ? `<div class="yo-err">Analysis failed: ${escHtml(x.analysis_error)}</div>` : '<div class="yo-banner wait"><span class="yo-spin"></span> Analysis runs in the next work cycle, within 15 minutes.</div>';
+    const drafts = r.drafts.length ? r.drafts.map(d => `<button type="button" class="btn btn-primary btn-sm" onclick="yo.close();yo.openDraft('${escHtml(d.id)}')">Open suggested reply (${escHtml((DRAFT_STATUS[d.status] || ['', d.status])[1])})</button>`).join(' ') : '';
+    openForm(x.subject || 'Reply', [], {}, 'Close', async () => {},
+      `<p class="yo-dim">${escHtml(r.contact ? r.contact.name : '')} &lt;${escHtml(x.from_email)}&gt;${r.org ? ` · <a href="#" onclick="yo.close();yo.openOrg('${escHtml(r.org.id)}');return false">${escHtml(r.org.name)}</a>` : ''} · ${escHtml(x.received_at || x.detected_at)}</p>
+      <div class="card-title">Their email</div><div class="yo-notes yo-pre">${escHtml(x.body)}</div>
+      <div class="card-title">What it says</div>${analysis}<div class="yo-actions">${drafts}</div>
+      <div class="card-title">Forwarding log</div>${forward}
+      ${['FAILED', 'CHECK'].includes(x.forward_status) ? `<div class="yo-actions"><button type="button" class="btn btn-secondary btn-sm" onclick="yo.forwardAgain('${escHtml(x.id)}')">Forward again</button></div>` : ''}`);
+  };
+  yo.forwardAgain = async id => {
+    try { await call(`/replies/${id}/forward-again`, 'POST', {}); toast('Queued. It forwards within 2 minutes.'); yo.close(); refresh(); }
+    catch (e) { toast(e.error || 'Could not queue it', 'error'); }
+  };
 })();

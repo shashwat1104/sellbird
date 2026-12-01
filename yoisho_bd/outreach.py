@@ -178,7 +178,7 @@ def check(raw, evidence_ids: set[str], language: str, names=(), step: int = 1) -
 
 
 def problems_for(subject: str, body: str, language: str, names=(), *, unknown_evidence: int = 0,
-                 style=None, step: int = 1) -> list[str]:
+                 style=None, step: int = 1, reply: bool = False) -> list[str]:
     if style is None:
         from sellbird.email_style import style_problems as style
     problems = []
@@ -193,7 +193,7 @@ def problems_for(subject: str, body: str, language: str, names=(), *, unknown_ev
         if len(body) > cap:
             problems.append(f"Body longer than {cap} characters")
     else:
-        cap = MAX_WORDS_EN if step <= 1 else FOLLOW_WORDS_EN
+        cap = 180 if reply else MAX_WORDS_EN if step <= 1 else FOLLOW_WORDS_EN
         if len(body.split()) > cap:
             problems.append(f"Body longer than {cap} words")
     for url in URL.findall(f"{subject}\n{body}"):
@@ -202,7 +202,8 @@ def problems_for(subject: str, body: str, language: str, names=(), *, unknown_ev
             problems.append(f"Link to another site: {host}")
     if unknown_evidence:
         problems.append(f"{unknown_evidence} cited evidence item(s) not in the research")
-    problems += [f"Writing rule: {p}" for p in style(subject, body, kind="cold", step=step, names=names, shape=False)]
+    problems += [f"Writing rule: {p}" for p in style(subject, body, kind="reply" if reply else "cold",
+                                                       step=max(step, 1), names=names, shape=False)]
     return problems
 
 
@@ -281,7 +282,7 @@ async def edit(store: Store, draft_id: str, subject: str, body: str) -> dict:
     org = await store.get_org(draft["org_id"])
     subject, body = (subject or "").strip().replace("\n", " "), (body or "").strip()
     problems = problems_for(subject, body, draft["language"], [contact["name"], org["name"]],
-                            step=int(draft.get("step") or 1))
+                            step=int(draft.get("step") or 1), reply=int(draft.get("step") or 0) == 0)
     return await store.update_draft(draft_id, {"subject": subject, "body": body, "problems": problems},
                                     reason="edited by you")
 
@@ -315,6 +316,9 @@ async def approve(store: Store, state, draft_id: str, *, provider: str = "micros
         raise DraftError("Fix these first: " + "; ".join(draft["problems"]))
     contact = await store.get_contact(draft["contact_id"])
     org = await store.get_org(draft["org_id"])
+    if int(draft.get("step") or 0) == 0 and draft.get("reply_id"):
+        from yoisho_bd import replies
+        return await replies.approve_reply(store, state, draft, contact, provider)
     step = int(draft.get("step") or 1)
     blocked = [b for b in blockers(org, contact, {"ok": True}, step)]
     if blocked:

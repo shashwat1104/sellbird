@@ -285,4 +285,39 @@ MIGRATIONS: list[str] = [
     ALTER TABLE yo_drafts ADD COLUMN send_after TEXT DEFAULT '';
     CREATE INDEX IF NOT EXISTS yo_draft_chain ON yo_drafts(chain_id, step);
     """,
+    # 7: replies, forwarding and analysis (Phase 2, steps 2g and 2h); small settings table
+    """
+    CREATE TABLE IF NOT EXISTS yo_replies (
+        id TEXT PRIMARY KEY,
+        provider_id TEXT NOT NULL UNIQUE,
+        message_id TEXT DEFAULT '',
+        in_reply_to TEXT DEFAULT '',
+        thread_ref TEXT DEFAULT '',
+        from_email TEXT NOT NULL,
+        subject TEXT DEFAULT '',
+        body TEXT DEFAULT '',
+        received_at TEXT DEFAULT '',
+        detected_at TEXT NOT NULL,
+        contact_id TEXT DEFAULT '',
+        org_id TEXT DEFAULT '',
+        forward_status TEXT DEFAULT 'PENDING',
+        forward_attempts INTEGER DEFAULT 0,
+        forward_next_at TEXT DEFAULT '',
+        forwarded_at TEXT DEFAULT '',
+        forward_error TEXT DEFAULT '',
+        analysis_status TEXT DEFAULT 'PENDING',
+        analysis TEXT DEFAULT '{}',
+        category TEXT DEFAULT '',
+        importance TEXT DEFAULT '',
+        summary TEXT DEFAULT '',
+        analysis_error TEXT DEFAULT '',
+        analyzed_at TEXT DEFAULT '',
+        handled_at TEXT DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS yo_reply_forward ON yo_replies(forward_status);
+    CREATE INDEX IF NOT EXISTS yo_reply_analysis ON yo_replies(analysis_status);
+    CREATE INDEX IF NOT EXISTS yo_reply_org ON yo_replies(org_id);
+    CREATE TABLE IF NOT EXISTS yo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    ALTER TABLE yo_drafts ADD COLUMN reply_id TEXT DEFAULT '';
+    """,
 ]

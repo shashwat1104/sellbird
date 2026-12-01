@@ -583,3 +583,52 @@ async def reject_draft(draft_id: str, request: Request):
     data = await body(request)
     return await outreach.reject(await store(), draft_id, str(data.get("reason", "")))
 
+
+
+# ── replies: forwarding and inbox (Phase 2 steps 2g and 2h) ──
+
+@router.get("/replies")
+@handled
+async def list_replies():
+    from yoisho_bd import replies
+    s = await store()
+    items = await replies.list_replies(s)
+    return {"items": items, "notify": await replies.get_notify(s),
+            "problems": sum(1 for r in items if r["forward_status"] in ("FAILED", "CHECK")),
+            "unset": sum(1 for r in items if r["forward_status"] == "NOT_SET")}
+
+
+@router.get("/replies/{reply_id}")
+@handled
+async def get_reply(reply_id: str):
+    from yoisho_bd import replies
+    s = await store()
+    r = await replies.get_reply(s, reply_id)
+    drafts = [d for d in await s.list_drafts(contact_id=r["contact_id"]) if d.get("reply_id") == reply_id] if r["contact_id"] else []
+    return {"reply": r, "contact": await s.get_contact(r["contact_id"]) if r["contact_id"] else None,
+            "org": await s.get_org(r["org_id"]) if r["org_id"] else None, "drafts": drafts}
+
+
+@router.put("/settings/reply-notify")
+@handled
+async def set_reply_notify(request: Request):
+    from yoisho_bd import replies
+    data = await body(request)
+    return await replies.set_notify(await store(), data.get("to", []), data.get("cc", []))
+
+
+@router.post("/replies/{reply_id}/forward-again")
+@handled
+async def forward_again(reply_id: str):
+    """For a forward that failed 8 times, or one marked 'check' after you
+    looked in Sent Items and found it missing."""
+    from yoisho_bd import replies
+    s = await store()
+    r = await replies.get_reply(s, reply_id)
+    if r["forward_status"] not in ("FAILED", "CHECK"):
+        raise ValueError("Only a failed forward, or one marked check, goes again.")
+    async with s.connect() as db:
+        await db.execute("UPDATE yo_replies SET forward_status='PENDING', forward_attempts=0, forward_next_at='' WHERE id=?",
+                         (reply_id,))
+        await db.commit()
+    return await replies.get_reply(s, reply_id)

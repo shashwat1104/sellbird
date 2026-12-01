@@ -116,7 +116,7 @@ _DATE_FIELDS = {"next_action_date", "last_contact", "next_follow_up", "due_date"
 PREFIX = {"yo_organizations": "ORG", "yo_contacts": "CON", "yo_opportunities": "OPP",
           "yo_tasks": "TSK", "yo_interactions": "INT", "yo_briefs": "BRF",
           "yo_evidence": "EVD", "yo_scores": "SCR", "yo_discovery_runs": "RUN",
-          "yo_discovery_results": "RES", "yo_drafts": "DRF"}
+          "yo_discovery_results": "RES", "yo_drafts": "DRF", "yo_replies": "RPL"}
 
 
 def _clean_date(field: str, value) -> str:
@@ -852,7 +852,7 @@ class Store:
 
     DRAFT_FIELDS = {"status", "subject", "body", "language", "why_org", "why_person", "why_now",
                     "approach", "evidence", "problems", "error", "outbox_id", "decided_at",
-                    "chain_id", "send_after"}
+                    "chain_id", "send_after", "reply_id"}
 
     @staticmethod
     def _draft_row(row) -> dict:

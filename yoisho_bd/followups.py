@@ -103,6 +103,8 @@ async def tick(store: Store, state, *, brain=None, write: bool = True) -> dict:
     # 3. the next follow-up, one per cycle
     if write:
         for d in await store.list_drafts(status="SENT"):
+            if int(d["step"]) < 1:
+                continue
             step = int(d["step"]) + 1
             if step > outreach.MAX_STEP:
                 continue
@@ -129,6 +131,7 @@ async def tick(store: Store, state, *, brain=None, write: bool = True) -> dict:
 
 def status_for(drafts: list[dict], stopped: str = "") -> str:
     """One outreach status for a contact, from its drafts (newest first or any order)."""
+    drafts = [d for d in drafts if int(d.get("step") or 0) >= 1]
     if not drafts:
         return ""
     if stopped:
