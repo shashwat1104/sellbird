@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from yoisho_bd import api, commands, engine, livecheck, server
+from yoisho_bd import api, commands, engine, livecheck, mslogin, server
 
 
 def install(registry) -> None:
@@ -25,6 +25,9 @@ def install(registry) -> None:
     registry.add_cli_command(
         "yoisho-engine", engine.configure,
         help="Yoisho: run the work cycle (read replies, send approved email)")
+    registry.add_cli_command(
+        "yoisho-microsoft-login", mslogin.configure,
+        help="Yoisho: connect the Microsoft 365 sending mailbox with a sign-in code")
     registry.add_cli_command(
         "yoisho-online", commands.configure_online,
         help="Yoisho: set up, check or switch off the online address")
