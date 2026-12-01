@@ -338,6 +338,9 @@ async def _act(store: Store, state, reply: dict, a: dict, contact: dict | None, 
         await store.update_draft(draft["id"], {"body": a["suggested_reply"], "reply_id": reply["id"], "problems": problems,
                                                "status": "DRAFT", "why_org": a["summary"], "approach": a["recommended_action"]},
                                  actor="claude", reason="suggested reply")
+    block = {"Unsubscribe": "opted_out", "Complaint": "complaint"}.get(a["category"])
+    if block and reply["from_email"]:
+        await state.add_suppression("address", reply["from_email"], block, source="yoisho reply analysis")
     await cancel_sellbird_reply(state, contact)
 
 

@@ -124,6 +124,10 @@ async def tick(store: Store, state, *, brain=None, write: bool = True) -> dict:
                                            chain_id=d["chain_id"], send_after=send_after(item["sent_at"], step),
                                            subject=subject)
             await outreach.write(store, new["id"], brain=brain)
+            await store.create_task(f"Review follow-up {step - 1} for {contact['name']}", actor="system",
+                                    org_id=d["org_id"], contact_id=d["contact_id"], task_type="Follow-up",
+                                    priority="MEDIUM", due_date=date.today().isoformat(),
+                                    notes=f"Draft {new['id']} waits in Emails. Approved, it goes out on or after {new['send_after']}.")
             report["drafted"] += 1
             break
     return report

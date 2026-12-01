@@ -200,3 +200,9 @@ def test_send_rule_cancels_when_org_turns_red(world, state):
     run(s.set_competitor_class(org["id"], "RED", reason="R1"))
     verdict = run(rule(check))
     assert isinstance(verdict, Cancel) and "Red" in verdict.reason
+
+
+def test_links_only_to_own_sites():
+    body = "Hello Sam,\n\nMore at https://www.example.com/japan and https://other.example.net/x"
+    problems = outreach.problems_for("Japanese training", body, "en", links=("example.com",), style=lambda *a, **k: [])
+    assert problems == ["Link to another site: other.example.net"]

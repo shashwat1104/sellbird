@@ -38,7 +38,15 @@ FOLLOW_CHARS_JA = 250
 MAX_STEP = 3
 MAX_SUBJECT = 70
 SENDABLE = {"VERIFIED"}
-OWN_DOMAINS = ("yoisho.in", "yoishoacademy.in")
+
+
+def own_domains() -> tuple[str, ...]:
+    """The sites a Yoisho email may link to: channels.email.link_domains in the server's config."""
+    try:
+        from sellbird.config import load_config
+        return tuple(d.lower().strip() for d in load_config().channels.email.link_domains if d.strip())
+    except Exception:
+        return ()
 URL = re.compile(r"https?://[^\s<>()\"']+", re.I)
 DONE = {"APPROVED", "REJECTED", "SENT", "NOT_SENT", "STOPPED"}
 
@@ -178,7 +186,7 @@ def check(raw, evidence_ids: set[str], language: str, names=(), step: int = 1) -
 
 
 def problems_for(subject: str, body: str, language: str, names=(), *, unknown_evidence: int = 0,
-                 style=None, step: int = 1, reply: bool = False) -> list[str]:
+                 style=None, step: int = 1, reply: bool = False, links=None) -> list[str]:
     if style is None:
         from sellbird.email_style import style_problems as style
     problems = []
@@ -196,9 +204,10 @@ def problems_for(subject: str, body: str, language: str, names=(), *, unknown_ev
         cap = 180 if reply else MAX_WORDS_EN if step <= 1 else FOLLOW_WORDS_EN
         if len(body.split()) > cap:
             problems.append(f"Body longer than {cap} words")
+    allowed = own_domains() if links is None else links
     for url in URL.findall(f"{subject}\n{body}"):
         host = re.sub(r"^https?://", "", url, flags=re.I).split("/")[0].lower()
-        if not any(host == d or host.endswith("." + d) for d in OWN_DOMAINS):
+        if not any(host == d or host.endswith("." + d) for d in allowed):
             problems.append(f"Link to another site: {host}")
     if unknown_evidence:
         problems.append(f"{unknown_evidence} cited evidence item(s) not in the research")

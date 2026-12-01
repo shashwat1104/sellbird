@@ -63,6 +63,9 @@ def test_sent_marks_org_and_drafts_follow_up(world):
     assert follow["status"] == "DRAFT" and follow["subject"] == "Re: " + GOOD["subject"]
     assert follow["send_after"] == "2026-12-22T10:00:00" and follow["problems"] == []
     assert run(followups.tick(s, st, brain=Brain(FOLLOW)))["drafted"] == 0   # one per step only
+    task = run(s.list_tasks(status="", org_id=org["id"]))[0]
+    assert task["title"] == "Review follow-up 1 for Sam Example" and task["task_type"] == "Follow-up"
+    assert follow["id"] in task["notes"]
 
 
 def test_follow_up_approval_waits_for_its_date(world):

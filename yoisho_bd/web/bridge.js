@@ -978,7 +978,7 @@
     const forward = `<dl class="yo-dl"><dt>Forwarding</dt><dd>${fwdTag(x.forward_status)} ${x.forwarded_at ? escHtml(day(x.forwarded_at)) : ''}</dd>
       <dt>Attempts</dt><dd>${escHtml(x.forward_attempts)}</dd>${x.forward_error ? `<dt>Last error</dt><dd>${escHtml(x.forward_error)}</dd>` : ''}
       <dt>Message ID</dt><dd class="yo-small">${escHtml(x.message_id || 'none')}</dd><dt>Detected</dt><dd>${escHtml(x.detected_at)} UTC</dd></dl>
-      ${x.forward_status === 'CHECK' ? '<p class="yo-dim">Microsoft may have sent this forward. Look in partnerships@ Sent Items first. Forward again only if it is not there.</p>' : ''}`;
+      ${x.forward_status === 'CHECK' ? '<p class="yo-dim">Microsoft did not confirm this forward, and it might have gone out. Look in the mailbox's Sent Items first. Forward again only if it is not there.</p>' : ''}`;
     const analysis = x.analysis_status === 'DONE' ? `<dl class="yo-dl"><dt>Category</dt><dd><span class="tag acc">${escHtml(x.category)}</span> ${impTag(x.importance)}</dd>
         <dt>Summary</dt><dd>${escHtml(a.summary)}</dd><dt>Intent</dt><dd>${escHtml(a.intent || 'Not stated')}</dd>
         ${list('Questions', a.questions)}${list('Interests', a.interests)}${list('Concerns', a.concerns)}${list('Opportunities', a.opportunities)}

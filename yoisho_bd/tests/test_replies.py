@@ -184,3 +184,12 @@ def test_sellbird_reply_draft_cancelled(world):
                                   send_at="2026-12-16T06:00:00", kind="reply"))
     assert run(replies.cancel_sellbird_reply(st, run(s.get_contact(c["id"])))) == 1
     assert run(st.get_outbox_item(item))["status"] == "cancelled"
+
+
+@pytest.mark.parametrize("category, reason", [("Complaint", "complaint"), ("Unsubscribe", "opted_out")])
+def test_complaint_or_unsubscribe_suppresses_sender(world, category, reason):
+    s, st, org, c = world
+    run(replies.detect(s, st, Provider([msg("m1", body="Please stop writing to me.")])))
+    run(replies.analyze_one(s, st, brain=Brain({**ANALYSIS, "category": category, "suggested_reply": ""}),
+                            sender_name="Alex Example"))
+    assert run(st.is_suppressed("sam@example.com")) == reason
