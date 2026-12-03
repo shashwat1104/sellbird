@@ -29,6 +29,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import re
 import time
@@ -174,6 +175,9 @@ async def verify(token: str, cfg: AccessConfig, keys: SigningKeys) -> str:
     return email
 
 
+_log = logging.getLogger("yoisho.access")
+
+
 class AccessGate:
     """ASGI middleware in front of the whole app. See the module docstring."""
 
@@ -195,7 +199,10 @@ class AccessGate:
         if not via_cloudflare:
             return await self.app(scope, receive, send)
 
+        path = scope.get("path", "")
+
         async def deny(why: str):
+            _log.warning("online request refused: %s %s (%s)", scope.get("method", "WS"), path, why)
             if scope["type"] == "websocket":
                 return await send({"type": "websocket.close", "code": 1008})
             body = json.dumps({"error": "access_denied",
@@ -233,4 +240,10 @@ class AccessGate:
         out.append((b"authorization", b"Bearer " + token.encode("ascii")))
         state = dict(scope.get("state") or {})
         state["access_email"] = email
-        return await self.app({**scope, "headers": out, "state": state}, receive, send)
+
+        async def send_logged(message):
+            if message["type"] == "http.response.start" and (message["status"] >= 400 or path.startswith("/api/")):
+                (_log.warning if message["status"] >= 400 else _log.info)(
+                    "online %s %s -> %s", scope.get("method", "WS"), path, message["status"])
+            await send(message)
+        return await self.app({**scope, "headers": out, "state": state}, receive, send_logged)
