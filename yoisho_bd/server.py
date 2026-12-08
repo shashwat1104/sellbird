@@ -26,6 +26,7 @@ Every record comes through /api/yoisho/..., which needs the token.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
 from fastapi import APIRouter
@@ -151,6 +152,13 @@ def build(port: int = 5555):
     cfg = access.load_from_project()
     if cfg is None:
         return app
+    log = logging.getLogger("yoisho.access")
+    if not log.handlers:
+        handler = logging.StreamHandler()
+        handler.setFormatter(logging.Formatter("%(asctime)s [%(name)s] %(levelname)s: %(message)s"))
+        log.addHandler(handler)
+        log.setLevel(logging.INFO)
+        log.propagate = False
     return access.AccessGate(app, cfg, dash.token_store.get, f"127.0.0.1:{port}")
 
 
