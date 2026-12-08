@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from yoisho_bd import api, commands, engine, followups, livecheck, mslogin, outreach, replies, server, signature
+from yoisho_bd import (api, commands, engine, followups, livecheck, mslogin, outreach, peoplefinder, replies, server,
+                       signature)
 
 
 def install(registry) -> None:
@@ -11,6 +12,7 @@ def install(registry) -> None:
     registry.add_send_rule("yoisho.relationship", outreach.send_rule_for(api.store))
     registry.add_tick_step("yoisho.followups", followups.tick_step)
     registry.add_tick_step("yoisho.replies", replies.tick_step)
+    registry.add_tick_step("yoisho.peoplefinder", peoplefinder.tick_step)
     registry.add_cli_command(
         "yoisho-dashboard", server.configure_dashboard,
         help="Yoisho: run Yoisho BD OS (Sellbird's dashboard with Yoisho's screens)")

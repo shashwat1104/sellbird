@@ -39,7 +39,7 @@ def split_name(name: str) -> tuple[str, str]:
     return parts[0], parts[-1]
 
 
-async def from_brief(store: Store, org_id: str, index: int) -> dict:
+async def from_brief(store: Store, org_id: str, index: int, *, actor: str = FOUNDER) -> dict:
     brief = await store.latest_brief(org_id, done_only=True)
     if not brief:
         raise NotFound("no research brief for this organization yet")
@@ -52,7 +52,7 @@ async def from_brief(store: Store, org_id: str, index: int) -> dict:
     if existing:
         raise ValueError(f"{p['name']} is already a contact ({existing[0]['id']})")
     return await store.create_contact(
-        org_id, p["name"], job_title=p.get("title", ""), source=p.get("source_url", "") or brief["id"],
+        org_id, p["name"], actor=actor, job_title=p.get("title", ""), source=p.get("source_url", "") or brief["id"],
         confidence="high", notes=f"Named on the organization's page ({brief['id']}): \"{p.get('quote', '')}\"")
 
 
@@ -90,17 +90,17 @@ async def hunter_people(org: dict, *, env=None, state=None) -> dict:
     return {"domain": domain, "people": people, "listed": len(raw)}
 
 
-async def add_from_hunter(store: Store, org_id: str, person: dict) -> dict:
+async def add_from_hunter(store: Store, org_id: str, person: dict, *, actor: str = FOUNDER) -> dict:
     name = str(person.get("name", "")).strip()
     email = str(person.get("email", "")).strip().lower()
     status = person.get("verification") if person.get("verification") in vocab.VERIFICATION else "GUESS"
     return await store.create_contact(
-        org_id, name, job_title=str(person.get("title", ""))[:120], department=str(person.get("department", ""))[:80],
+        org_id, name, actor=actor, job_title=str(person.get("title", ""))[:120], department=str(person.get("department", ""))[:80],
         email=email, email_source="Hunter domain search" if email else "", verification_status=status if email else "UNVERIFIED",
         linkedin=str(person.get("linkedin", ""))[:200], source="Hunter domain search", confidence="medium")
 
 
-async def find_email(store: Store, contact_id: str, *, finder=None, env=None, state=None) -> dict:
+async def find_email(store: Store, contact_id: str, *, finder=None, env=None, state=None, actor: str = FOUNDER) -> dict:
     """Find and check one email for a contact who has none."""
     contact = await store.get_contact(contact_id)
     if contact.get("email"):
@@ -117,12 +117,12 @@ async def find_email(store: Store, contact_id: str, *, finder=None, env=None, st
                           state=state)
     if not result.email or result.status == "invalid":
         await store.update_contact(contact_id, {"verification_status": "INVALID" if result.email else "UNVERIFIED"},
-                                   actor=FOUNDER, reason="email lookup found no deliverable address")
+                                   actor=actor, reason="email lookup found no deliverable address")
         return {"contact": await store.get_contact(contact_id), "found": False, "status": result.status}
     contact = await store.update_contact(contact_id, {
         "email": result.email, "verification_status": STATUS.get(result.status, "GUESS"),
         "email_source": f"company address pattern {result.pattern or ''}".strip() + " + verifier check"},
-        actor=FOUNDER, reason="email lookup")
+        actor=actor, reason="email lookup")
     return {"contact": contact, "found": True, "status": result.status}
 
 

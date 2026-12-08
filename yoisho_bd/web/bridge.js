@@ -489,17 +489,32 @@
   };
 
   async function renderContacts() {
-    const data = await call('/contacts?search=' + encodeURIComponent(state.contacts));
-    setActions('ycontacts', '');
-    setBody('ycontacts', `<div class="card yo-filters"><div class="yo-filter-row"><div class="form-group yo-grow"><label class="form-label" for="yo-csearch">Search</label>
+    const [data, pf] = await Promise.all([call('/contacts?search=' + encodeURIComponent(state.contacts)), call('/people-finder')]);
+    setActions('ycontacts', pf.running ? '<span class="yo-dim">Finding people…</span>'
+      : `<button class="btn btn-primary btn-sm" onclick="yo.findPeople()">Find people now</button>`);
+    if (pf.running) setTimeout(refresh, 8000);
+    const last = pf.log[0];
+    const finder = `<div class="card"><div class="yo-card-head"><div class="card-title">People finder</div>
+        <label class="yo-dim"><input type="checkbox" ${pf.settings.enabled ? 'checked' : ''} onchange="yo.finderSet({enabled: this.checked})"> Daily, ${escHtml(pf.settings.per_day)} organizations</label></div>
+      <p class="yo-dim">Each day it takes your highest-ranked organizations open for cold email with no contacts yet, adds up to 2 decision makers from their research or from Hunter, and checks each address. Nothing is emailed.${pf.hunter_left === null ? '' : ` Hunter searches left this month: ${escHtml(pf.hunter_left)}.`}</p>
+      ${last ? `<p><b>Last run ${escHtml(day(last.date))}:</b> ${escHtml(last.orgs)} organizations, ${escHtml(last.added)} people added, ${escHtml(last.verified)} with a verified address.</p>
+        <ul class="yo-list">${last.results.map(r => `<li><div><a href="#" onclick="yo.openOrg('${escHtml(r.org_id)}');return false">${escHtml(r.org)}</a>
+          <span class="yo-dim">${escHtml(r.added)} added, ${escHtml(r.verified)} verified${r.notes.length ? '. ' + escHtml(r.notes.join('. ')) : ''}</span></div></li>`).join('')}</ul>` : '<p class="lede">No run yet.</p>'}</div>`;
+    setBody('ycontacts', finder + `<div class="card yo-filters"><div class="yo-filter-row"><div class="form-group yo-grow"><label class="form-label" for="yo-csearch">Search</label>
       <input class="form-input" id="yo-csearch" type="search" value="${escHtml(state.contacts)}" placeholder="Name, title, email, organization" onchange="yo.contactSearch(this.value)"></div></div></div>
       ${data.items.length ? `<div class="card flush"><table><thead><tr><th>Name</th><th>Organization</th><th>Role</th><th>Email</th><th>Next follow-up</th></tr></thead><tbody>
         ${data.items.map(c => `<tr class="yo-row" tabindex="0" onclick="yo.editContact('${escHtml(c.id)}')"><td class="yo-name">${escHtml(c.name)}${c.is_primary ? ' <span class="tag acc">Primary</span>' : ''}</td>
         <td><a href="#" onclick="event.stopPropagation();yo.openOrg('${escHtml(c.org_id)}');return false">${escHtml(c.org_name)}</a></td><td>${escHtml(c.job_title)}</td>
         <td>${escHtml(c.email)}${c.email ? `<div class="yo-dim">${escHtml(lab('verification', c.verification_status))}</div>` : ''}</td><td>${escHtml(day(c.next_follow_up))}</td></tr>`).join('')}</tbody></table></div>`
-        : emptyState('&#128100;', state.contacts ? 'No matches' : 'No contacts yet', state.contacts ? 'No contact matches this search.' : 'Open an organization and add its decision-makers there.')}`);
+        : emptyState('&#128100;', state.contacts ? 'No matches' : 'No contacts yet', state.contacts ? 'No contact matches this search.' : 'Press Find people now, or add a person from an organization page.')}`);
   }
   yo.contactSearch = q => { state.contacts = q; renderContacts().catch(showErr); };
+  yo.findPeople = async () => {
+    try { await call('/people-finder/run', 'POST', {}); toast('Finding people at your top organizations'); refresh(); } catch (e) { toast(e.error || 'Could not start', 'error'); }
+  };
+  yo.finderSet = async data => {
+    try { await call('/people-finder', 'PUT', data); toast('Saved'); refresh(); } catch (e) { toast(e.error || 'Could not save', 'error'); }
+  };
 
   // ── opportunities ──
 

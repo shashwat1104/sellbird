@@ -668,3 +668,38 @@ async def email_health_resume(request: Request):
     data = await body(request)
     await health.resume(await sellbird_state(), str(data.get("confirm", "")))
     return {"paused": False}
+
+
+# ── people finder ──
+
+_finder_task = None
+
+
+@router.get("/people-finder")
+@handled
+async def people_finder_status():
+    from yoisho_bd import peoplefinder
+    out = await peoplefinder.status(await store(), await sellbird_state())
+    out["running"] = bool(_finder_task and not _finder_task.done())
+    return out
+
+
+@router.put("/people-finder")
+@handled
+async def people_finder_settings(request: Request):
+    from yoisho_bd import peoplefinder
+    data = await body(request)
+    return await peoplefinder.set_settings(await store(), data.get("enabled"), data.get("per_day"))
+
+
+@router.post("/people-finder/run")
+@handled
+async def people_finder_run():
+    import asyncio
+    from yoisho_bd import peoplefinder
+    global _finder_task
+    if _finder_task and not _finder_task.done():
+        raise ValueError("The people finder is already running.")
+    s, st = await store(), await sellbird_state()
+    _finder_task = asyncio.create_task(peoplefinder.run(s, state=st))
+    return {"running": True}
