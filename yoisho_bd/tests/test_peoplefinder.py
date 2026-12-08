@@ -40,7 +40,7 @@ P = [{"name": "Lee Example", "title": "Head of HR", "email": "lee@example.com", 
      {"name": "Ray Example", "title": "CEO", "email": "ray@example.com", "verification": "VERIFIED", "hunter_confidence": 95}]
 
 
-def test_hunter_people_verified_first_and_research_started(store):
+def test_hunter_people_hr_first_then_verified_and_research_started(store):
     org = run(store.create_org("Example Motors", "https://www.example.com", country="India"))
     started = []
 
@@ -48,8 +48,8 @@ def test_hunter_people_verified_first_and_research_started(store):
         started.append((org_id, depth))
     out = run(pf.run(store, hunter=hunter_with(P), researcher=researcher, today=date(2026, 12, 9)))
     names = [c["name"] for c in run(store.list_contacts(org_id=org["id"]))]
-    assert sorted(names) == ["Kim Example", "Ray Example"]
-    assert out["added"] == 2 and out["verified"] == 2 and started == [(org["id"], "L1")]
+    assert sorted(names) == ["Lee Example", "Ray Example"]  # HR first, then the verified CEO
+    assert out["added"] == 2 and out["verified"] == 1 and started == [(org["id"], "L1")]
 
 
 def test_skips_orgs_with_contacts_closed_or_tried(store):
@@ -79,7 +79,7 @@ def test_brief_people_first_then_email_check(store):
     contacts = {c["name"]: c for c in run(store.list_contacts(org_id=org["id"]))}
     assert contacts["Sam Example"]["email"] == "sam@example.com"
     assert contacts["Sam Example"]["verification_status"] == "VERIFIED"
-    assert len(contacts) == 2 and "Ray Example" in contacts and out["verified"] == 2
+    assert len(contacts) == 2 and "Lee Example" in contacts and out["verified"] == 1
 
 
 def test_daily_once_and_switch(store):
@@ -103,3 +103,22 @@ def test_one_failure_does_not_stop_the_rest(store):
         raise RuntimeError("network down")
     out = run(pf.run(store, hunter=broken, today=date(2026, 12, 9)))
     assert out["orgs"] == 2 and all("network down" in r["notes"][0] for r in out["results"])
+
+
+def test_role_order_and_skips(store):
+    org = run(store.create_org("Role Org", "https://www.example.com"))
+    people = [{"name": "Ann Example", "title": "Head of Legal", "email": "a@example.com", "verification": "VERIFIED"},
+              {"name": "Ben Example", "title": "CEO", "email": "b@example.com", "verification": "VERIFIED"},
+              {"name": "Cy Example", "title": "HR Director", "email": "c@example.com", "verification": "RISKY"}]
+    run(pf.run(store, hunter=hunter_with(people), researcher=lambda *a: None, today=date(2026, 12, 9)))
+    names = [c["name"] for c in run(store.list_contacts(org_id=org["id"]))]
+    assert sorted(names) == ["Ben Example", "Cy Example"]
+
+
+def test_second_run_refused_while_one_runs(store):
+    assert run(pf._claim(store)) is True
+    with pytest.raises(ValueError):
+        run(pf.run(store, hunter=hunter_with([])))
+    assert run(pf.tick(store, None, today=date(2026, 12, 9), hunter=hunter_with([]))) is None
+    run(pf._release(store))
+    assert run(pf._claim(store)) is True

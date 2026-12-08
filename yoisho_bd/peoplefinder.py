@@ -19,6 +19,7 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import date, timedelta
 
 from yoisho_bd import contacts as cx
@@ -81,9 +82,26 @@ async def candidates(store: Store, limit: int, *, today: date | None = None) -> 
     return out
 
 
+# Who buys Japanese training or placement first: people and learning roles,
+# then the top of the company in India, then other heads. Never these functions.
+ROLE_ORDER = [
+    re.compile(r"\b(hr|human resources?|people|talent|learning|training|l&d|recruit\w*|japan desk|international)\b", re.I),
+    re.compile(r"\b(ceo|managing director|md|country (head|manager)|president|founder|director)\b", re.I),
+]
+SKIP_ROLES = re.compile(r"\b(legal|counsel|finance|accounts?|tax|audit|it|information technology|security|procurement)\b", re.I)
+
+
+def role_rank(title: str) -> int:
+    for i, rx in enumerate(ROLE_ORDER):
+        if rx.search(title or ""):
+            return i
+    return len(ROLE_ORDER)
+
+
 def _rank(person: dict) -> tuple:
     order = {"VERIFIED": 0, "RISKY": 1, "GUESS": 2}
-    return order.get(person.get("verification"), 3), -(person.get("hunter_confidence") or 0)
+    return (role_rank(person.get("title", "")), order.get(person.get("verification"), 3),
+            -(person.get("hunter_confidence") or 0))
 
 
 async def run_one(store: Store, org: dict, *, env=None, state=None, hunter=None, finder=None,
@@ -91,7 +109,7 @@ async def run_one(store: Store, org: dict, *, env=None, state=None, hunter=None,
     """Find up to 2 people for one organization. Returns what happened."""
     hunter = hunter or cx.hunter_people
     out = {"org_id": org["id"], "org": org["name"], "added": 0, "verified": 0, "notes": []}
-    names = set()
+    names = {c["name"].strip().lower() for c in await store.list_contacts(org_id=org["id"], include_archived=True)}
 
     async def added(contact):
         out["added"] += 1
@@ -119,7 +137,8 @@ async def run_one(store: Store, org: dict, *, env=None, state=None, hunter=None,
             for p in sorted(found["people"], key=_rank):
                 if out["added"] >= MAX_CONTACTS:
                     break
-                if p["name"].strip().lower() in names or p.get("verification") == "INVALID":
+                if (p["name"].strip().lower() in names or p.get("verification") == "INVALID"
+                        or SKIP_ROLES.search(p.get("title", ""))):
                     continue
                 await added(await cx.add_from_hunter(store, org["id"], p, actor=SYSTEM))
             if not found["people"]:
@@ -137,8 +156,37 @@ async def run_one(store: Store, org: dict, *, env=None, state=None, hunter=None,
     return out
 
 
-async def run(store: Store, *, limit: int | None = None, env=None, state=None, today: date | None = None,
-              **kw) -> dict:
+async def _claim(store: Store, minutes: int = 30) -> bool:
+    """One run at a time across the dashboard and the engine."""
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc)
+    stale = (now - timedelta(minutes=minutes)).isoformat()
+    async with store.connect() as db:
+        cur = await db.execute(
+            "INSERT INTO yo_settings(key, value) VALUES('people_finder_running', ?) "
+            "ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE json_extract(yo_settings.value, '$') < ?",
+            (json.dumps(now.isoformat()), stale))
+        await db.commit()
+        return cur.rowcount == 1
+
+
+async def _release(store: Store) -> None:
+    async with store.connect() as db:
+        await db.execute("DELETE FROM yo_settings WHERE key='people_finder_running'")
+        await db.commit()
+
+
+async def run(store: Store, **kw) -> dict:
+    if not await _claim(store):
+        raise ValueError("The people finder is already running.")
+    try:
+        return await _run(store, **kw)
+    finally:
+        await _release(store)
+
+
+async def _run(store: Store, *, limit: int | None = None, env=None, state=None, today: date | None = None,
+               auto: bool = False, **kw) -> dict:
     today = today or date.today()
     settings = await get_settings(store)
     orgs = await candidates(store, limit or settings["per_day"], today=today)
@@ -152,7 +200,7 @@ async def run(store: Store, *, limit: int | None = None, env=None, state=None, t
             results.append({"org_id": org["id"], "org": org["name"], "added": 0, "verified": 0, "notes": [str(e)[:200]]})
         tried[org["id"]] = today.isoformat()
     await _put(store, "people_finder_tried", tried)
-    entry = {"date": today.isoformat(), "orgs": len(results), "added": sum(r["added"] for r in results),
+    entry = {"date": today.isoformat(), "auto": auto, "orgs": len(results), "added": sum(r["added"] for r in results),
              "verified": sum(r["verified"] for r in results), "results": results}
     log = (await _get(store, "people_finder_log", []))[-(LOG_KEEP - 1):] + [entry]
     await _put(store, "people_finder_log", log)
@@ -173,9 +221,13 @@ async def tick(store: Store, state, *, today: date | None = None, **kw) -> dict 
     today = today or date.today()
     settings = await get_settings(store)
     log = await _get(store, "people_finder_log", [])
-    if not settings["enabled"] or (log and log[-1]["date"] == today.isoformat()):
+    if not settings["enabled"] or any(e["date"] == today.isoformat() and e.get("auto") for e in log[-5:]):
         return None
-    return await run(store, state=state, today=today, **kw)
+    try:
+        out = await run(store, state=state, today=today, auto=True, **kw)
+    except ValueError:  # a run already going
+        return None
+    return out
 
 
 async def tick_step(ctx) -> None:
