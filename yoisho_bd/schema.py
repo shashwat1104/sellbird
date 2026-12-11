@@ -320,4 +320,8 @@ MIGRATIONS: list[str] = [
     CREATE TABLE IF NOT EXISTS yo_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     ALTER TABLE yo_drafts ADD COLUMN reply_id TEXT DEFAULT '';
     """,
+    # 8: the domain staff email addresses use, when it differs from the website
+    """
+    ALTER TABLE yo_organizations ADD COLUMN email_domain TEXT DEFAULT '';
+    """,
 ]

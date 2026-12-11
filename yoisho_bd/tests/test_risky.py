@@ -99,3 +99,18 @@ def test_linkedin_note_checked_and_search_link(world, monkeypatch):
     assert out["problems"] == [] and "Sam%20Example%20Example%20Motors%20India" in out["search_url"]
     long = run(linkedin.draft_note(s, c["id"], brain=NoteBrain("Great to meet you! " + "x" * 300)))
     assert any("Too long" in p for p in long["problems"]) and "Contains '!'" in long["problems"]
+
+
+def test_email_domain_used_for_lookups(world):
+    s, st, org, brief = world
+    run(s.update_org(org["id"], {"email_domain": "https://Mail.Example.com/"}))
+    assert run(s.get_org(org["id"]))["email_domain"] == "mail.example.com"
+    c = run(s.create_contact(org["id"], "Sam Example", source="test"))
+    seen = []
+
+    async def finder(first, last, domain, verify=True, env=None, state=None):
+        seen.append(domain)
+        return SimpleNamespace(email=f"sam@{domain}", status="verified", pattern="{first}")
+    from yoisho_bd import contacts as cx
+    out = run(cx.find_email(s, c["id"], finder=finder, env=SimpleNamespace()))
+    assert seen == ["mail.example.com"] and out["contact"]["email"] == "sam@mail.example.com"

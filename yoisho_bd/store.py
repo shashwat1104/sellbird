@@ -87,7 +87,7 @@ ORG_FIELDS = {
     "learn_fit", "study_fit", "work_fit", "opportunity_score", "relationship_score",
     "research_confidence", "priority", "crm_stage", "territory_tier", "last_contact",
     "next_action", "next_action_date", "research_status", "sources", "notes",
-    "sellbird_company_id",
+    "sellbird_company_id", "email_domain",
 }
 CONTACT_FIELDS = {
     "name", "job_title", "department", "email", "email_source", "verification_status",
@@ -311,6 +311,8 @@ class Store:
         if {"competitor_class", "relationship_status"} & set(changes):
             raise ValueError("use set_competitor_class or set_relationship_status for labels")
         changes = _validate(changes, ORG_FIELDS, "organization")
+        if "email_domain" in changes:
+            changes["email_domain"] = normalize_domain(changes["email_domain"]) if changes["email_domain"] else ""
         if "priority" in changes:
             vocab.check(changes["priority"], vocab.PRIORITY, "priority")
         async with self.connect() as db:

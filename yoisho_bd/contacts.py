@@ -60,7 +60,7 @@ async def hunter_people(org: dict, *, env=None, state=None) -> dict:
     """People Hunter holds for the domain, decision-making roles only.
     Spends one Hunter search credit."""
     from sellbird.integrations import email_finder as ef
-    domain = org.get("domain") or ""
+    domain = org.get("email_domain") or org.get("domain") or ""
     if not domain:
         raise ValueError("this organization has no website, so Hunter has no domain to search")
     env = env if env is not None else _env()
@@ -109,11 +109,11 @@ async def find_email(store: Store, contact_id: str, *, finder=None, env=None, st
     first, last = split_name(contact["name"])
     if not (first and last):
         raise ValueError("a first and last name are needed to work out an email")
-    if not org.get("domain"):
+    if not (org.get("email_domain") or org.get("domain")):
         raise ValueError("the organization has no website, so there is no email domain")
     if finder is None:
         from sellbird.integrations.email_finder import find_email as finder
-    result = await finder(first, last, org["domain"], verify=True, env=env if env is not None else _env(),
+    result = await finder(first, last, org.get("email_domain") or org["domain"], verify=True, env=env if env is not None else _env(),
                           state=state)
     if not result.email or result.status == "invalid":
         await store.update_contact(contact_id, {"verification_status": "INVALID" if result.email else "UNVERIFIED"},

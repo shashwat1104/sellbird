@@ -206,7 +206,7 @@
   const REASON = ['_reason', 'Reason for the change (optional)', 'text', {wide: true}];
 
   const ORG_FORM = [
-    ['name', 'Name', 'text', {required: true}], ['website', 'Website', 'text', {placeholder: 'example.com'}],
+    ['name', 'Name', 'text', {required: true}], ['website', 'Website', 'text', {placeholder: 'example.com'}], ['email_domain', 'Email domain, if staff use a different one', 'text', {placeholder: 'mail.example.com'}],
     ['org_type', 'Organization type', 'select:org_types', {blank: 'Choose'}], ['industry', 'Industry'],
     ['sub_industry', 'Sub-industry'], ['country', 'Country'], ['state_region', 'State / Prefecture'], ['city', 'City'],
     ['crm_stage', 'CRM stage', 'select:crm_stage'], ['next_action', 'Next action'],
