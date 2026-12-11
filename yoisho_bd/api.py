@@ -129,10 +129,12 @@ async def get_org(org_id: str):
     await outreach.reap(s)
     done = await s.latest_brief(org_id, done_only=True)
     allowed, why = Store.cold_outreach_allowed(org)
+    contacts = await s.list_contacts(org_id=org_id, include_archived=True)
     return {
         "org": org,
         "cold_outreach": {"allowed": allowed, "reason": why},
-        "contacts": await s.list_contacts(org_id=org_id, include_archived=True),
+        "contacts": contacts,
+        "draftable": {c["id"]: not outreach.blockers(org, c, done, 1) for c in contacts},
         "opportunities": await s.list_opportunities(org_id=org_id, include_archived=True),
         "tasks": await s.list_tasks(status="", org_id=org_id),
         "interactions": await s.list_interactions(org_id=org_id),
@@ -703,3 +705,22 @@ async def people_finder_run():
     s, st = await store(), await sellbird_state()
     _finder_task = asyncio.create_task(peoplefinder.run(s, state=st))
     return {"running": True}
+
+
+# ── LinkedIn notes and Risky addresses ──
+
+@router.post("/contacts/{contact_id}/linkedin-note")
+@handled
+async def contact_linkedin_note(contact_id: str):
+    from yoisho_bd import linkedin
+    return await linkedin.draft_note(await store(), contact_id)
+
+
+@router.put("/risky")
+@handled
+async def risky_settings(request: Request):
+    from yoisho_bd import risky
+    data = await body(request)
+    if data.get("restart") and str(data.get("confirm", "")).strip().lower() != "restart":
+        raise ValueError("Type restart to confirm.")
+    return await risky.set_policy(await store(), enabled=data.get("enabled"), restart=bool(data.get("restart")))

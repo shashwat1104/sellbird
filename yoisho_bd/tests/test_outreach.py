@@ -108,7 +108,7 @@ def test_claude_failure_marks_failed(world):
 @pytest.mark.parametrize("setup,reason", [
     (lambda s, o, c: s.set_competitor_class(o["id"], "RED", reason="R1"), "Red"),
     (lambda s, o, c: s.set_relationship_status(o["id"], "EXISTING_CLIENT"), "Existing client"),
-    (lambda s, o, c: s.update_contact(c["id"], {"verification_status": "RISKY"}), "not verified"),
+    (lambda s, o, c: s.update_contact(c["id"], {"verification_status": "GUESS"}), "not verified"),
     (lambda s, o, c: s.update_contact(c["id"], {"email": ""}), "no email"),
 ])
 def test_blocked_contacts_get_no_draft(world, setup, reason):

@@ -71,7 +71,13 @@ async def summary(store: Store, state, config, *, today: date | None = None) -> 
         "bounce_limit": round(100 * float(getattr(email, "max_bounce_rate", 0.05)), 1),
         "opt_outs": opt_outs, "complaints": complaints + complaint_blocks, "forward_problems": forward_problems,
         "dns": json.loads(row[0]) if row else None,
+        "risky": await _risky(store),
     }
+
+
+async def _risky(store: Store) -> dict:
+    from yoisho_bd import risky
+    return await risky.policy(store)
 
 
 def _dns_checks(domain: str, dkim_selector: str) -> list[dict]:

@@ -372,7 +372,8 @@
           <div class="yo-dim">${escHtml([c.job_title, c.department].filter(Boolean).join(', '))}${c.email ? ` · ${escHtml(c.email)} <span class="tag ${c.verification_status === 'VERIFIED' ? 'good' : c.verification_status === 'INVALID' ? 'bad' : 'wait'}">${escHtml(lab('verification', c.verification_status))}</span> from ${escHtml(c.email_source)}` : ''}</div>
           <div class="yo-dim">Found: ${safeUrl(c.source) ? `<a href="${escHtml(safeUrl(c.source))}" target="_blank" rel="noopener noreferrer">${escHtml(c.source)}</a>` : escHtml(c.source || 'no source recorded')}</div></div>
           ${c.archived_at ? '<span class="yo-dim">Archived</span>' : !c.email && o.domain ? `<button class="btn btn-secondary btn-sm" onclick="yo.findEmail('${escHtml(c.id)}')">Find email</button>`
-            : co.allowed && !(d.outreach && d.outreach[c.id]) && c.email && c.verification_status === 'VERIFIED' && (c.relationship_status || 'COLD_PROSPECT') === 'COLD_PROSPECT' ? `<button class="btn btn-primary btn-sm" onclick="yo.draft('${escHtml(c.id)}')">Draft email</button>` : ''}</li>`).join('')}</ul>`
+            : co.allowed && !(d.outreach && d.outreach[c.id]) && d.draftable && d.draftable[c.id] ? `<button class="btn btn-primary btn-sm" onclick="yo.draft('${escHtml(c.id)}')">Draft email</button>`
+            : !(d.outreach && d.outreach[c.id]) && d.done_brief ? `<button class="btn btn-ghost btn-sm" onclick="yo.linkedinNote('${escHtml(c.id)}')">LinkedIn note</button>` : ''}</li>`).join('')}</ul>`
           : '<p class="lede">No contacts yet. Add someone a research brief names, find people through Hunter, or add someone you know. Up to 2 primary contacts. Every contact needs a source.</p>'}</div>
       <div class="card"><div class="card-title">Emails (${d.drafts.length})</div>
         ${d.drafts.length ? `<ul class="yo-list">${d.drafts.map(draftLine).join('')}</ul>` : '<p class="lede">No emails yet. Draft one from a contact above.</p>'}</div>
@@ -427,6 +428,15 @@
       try { const r = await call(`/contacts/${id}/find-email`, 'POST', {});
         toast(r.found ? `Found: ${r.contact.email} (${lab('verification', r.contact.verification_status)})` : 'No deliverable email found', r.found ? undefined : 'error'); refresh(); }
       catch (e) { toast(e.error || 'Lookup failed', 'error'); }
+    };
+    yo.linkedinNote = async id => {
+      toast('Claude is writing a LinkedIn note…');
+      try {
+        const r = await call(`/contacts/${id}/linkedin-note`, 'POST', {});
+        openForm('LinkedIn connection note', [['note', `Note (${r.chars} of 300 characters)`, 'textarea', {}]], {note: r.note}, 'Copy note', async data => {
+          await navigator.clipboard.writeText(data.note); toast('Copied. Paste it into your LinkedIn invitation.');
+        }, `${r.problems.length ? `<p class="yo-banner bad">${escHtml(r.problems.join('. '))}</p>` : ''}<p class="yo-dim">You send this yourself. <a href="${escHtml(r.search_url)}" target="_blank" rel="noopener noreferrer">Find this person on LinkedIn</a>, press Connect, then Add a note.</p>`);
+      } catch (e) { toast(e.error || 'Could not write a note', 'error'); }
     };
     yo.hunterPeople = async () => {
       const box = document.getElementById('yo-hunter');
@@ -1032,9 +1042,20 @@
       <div class="yo-stats">${stat(h.sent.today, 'Sent today', `limit ${h.cap_today} today, ${h.cap_max} at most`)}${stat(h.sent.week, 'Sent, last 7 days')}${stat(h.sent.total, 'Sent, all time', `${h.sent.queued} approved and waiting`)}
         ${stat(h.replies_in, 'Replies received', `${h.sent.replies} answers sent`)}${stat(h.bounces, 'Bounces', `${h.bounce_rate}% of sent. Sending pauses itself at ${h.bounce_limit}%`)}
         ${stat(h.opt_outs, 'Opt-outs', 'never emailed again')}${stat(h.complaints, 'Complaints')}${stat(h.forward_problems, 'Reply alerts needing you', 'see Replies')}</div>
+      <div class="card"><div class="yo-card-head"><div class="card-title">Risky addresses</div>
+        ${h.risky.stopped ? `<button class="btn btn-secondary btn-sm" onclick="yo.riskyRestart()">Turn back on</button>` : ''}</div>
+        <p>${h.risky.stopped ? `<b>Stopped:</b> ${escHtml(h.risky.stopped)}.` : h.risky.enabled ? `On from ${escHtml(day(h.risky.start))}, ${escHtml(h.risky.per_day)} a day.` : 'Off.'}
+        <label class="yo-dim"><input type="checkbox" ${h.risky.enabled ? 'checked' : ''} onchange="yo.riskySet(this.checked)"> Allow</label></p>
+        <p class="yo-dim">Large companies accept mail for any address, so no checker confirms one person. Risky addresses get email only for HR, training, learning and talent roles at researched organizations, after Verified ones. The first Risky bounce stops them all.</p></div>
       <div class="card"><div class="yo-card-head"><div class="card-title">Domain checks for ${escHtml((h.mailbox.split('@')[1]) || 'your domain')}</div>
         <button class="btn btn-secondary btn-sm" onclick="yo.checkDns()">Check now</button></div>${dns}</div>`);
   }
+  yo.riskySet = async on => {
+    try { await call('/risky', 'PUT', {enabled: on}); toast(on ? 'Risky addresses allowed' : 'Risky addresses off'); refresh(); } catch (e) { toast(e.error || 'Could not save', 'error'); }
+  };
+  yo.riskyRestart = () => openForm('Turn Risky addresses back on', [['confirm', 'Type restart to confirm', 'text', {required: true}]], {}, 'Turn back on', async data => {
+    await call('/risky', 'PUT', {restart: true, confirm: data.confirm}); toast('Risky addresses back on'); refresh();
+  }, '<p class="yo-dim">A Risky address bounced. Check the bounce rate on this page first.</p>');
   yo.checkDns = async () => {
     toast('Checking the domain…');
     try { await call('/health/dns', 'POST', {}); toast('Checked'); refresh(); } catch (e) { toast(e.error || 'Check failed', 'error'); }

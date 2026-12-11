@@ -87,6 +87,10 @@ def blockers(org: dict, contact: dict, brief: dict | None, step: int = 1) -> lis
         out.append("Contact has a known relationship: no cold email")
     if not (contact.get("email") or "").strip():
         out.append("Contact has no email address")
+    elif (contact.get("verification_status") or "UNVERIFIED") == "RISKY":
+        from yoisho_bd import risky
+        if not risky.role_ok(contact):
+            out.append("Risky address: allowed only for HR, training, learning or talent roles")
     elif (contact.get("verification_status") or "UNVERIFIED") not in SENDABLE:
         out.append("Email address not verified (Find email checks it)")
     if not brief:
@@ -336,6 +340,10 @@ async def approve(store: Store, state, draft_id: str, *, provider: str = "micros
     if step > 1:
         return await _approve_follow_up(store, state, draft, contact, email, provider)
 
+    is_risky = contact.get("verification_status") == "RISKY"
+    if is_risky:
+        from yoisho_bd import risky
+        await risky.remember(store, email)
     company_id = org.get("sellbird_company_id") or ""
     if not company_id:
         location = ", ".join(x for x in (org.get("city"), org.get("state_region"), org.get("country")) if x)
@@ -349,8 +357,8 @@ async def approve(store: Store, state, draft_id: str, *, provider: str = "micros
     if prospect is None:
         first, last = _split(contact["name"])
         pid = await state.add_prospect(Prospect(
-            company_id=company_id, first_name=first, last_name=last, email=email, email_verified=True,
-            email_status="verified", title=contact.get("job_title", ""), department=contact.get("department", ""),
+            company_id=company_id, first_name=first, last_name=last, email=email,
+            email_verified=not is_risky, email_status="risky" if is_risky else "verified", title=contact.get("job_title", ""), department=contact.get("department", ""),
             source="yoisho", company=org["name"], industry=org.get("industry", ""),
             personalization_notes=f"Yoisho contact {contact['id']}"))
         prospect = await state.get_prospect(pid)
